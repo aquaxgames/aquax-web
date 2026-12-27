@@ -72,9 +72,9 @@ function makeSkyDome() {
 scene.add(makeSkyDome());
 
 // Pulled back and lowered, at a three-quarter angle.
-const camera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.1, 200);
-camera.position.set(4.4, 1.55, 6.4);
-camera.lookAt(0, 0.95, 0);
+const BASE_FOV = 58;const camera = new THREE.PerspectiveCamera(BASE_FOV, innerWidth / innerHeight, 0.1, 200);
+camera.position.set(3.9, 1.35, -3.5); // low, close, behind at a three-quarter angle
+camera.lookAt(-2.3, 0.9, 3.8); // look forward past the craft, not at it
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setSize(innerWidth, innerHeight);
@@ -95,19 +95,19 @@ scene.add(sun);
 // Water surface: a smooth, lightly reflective disc that picks up the sun
 // and the HDR environment, fading into the horizon-coloured FogExp2.
 const water = new THREE.Mesh(
-  new THREE.CircleGeometry(70, 64),
+  new THREE.PlaneGeometry(140, 140, 72, 72), // segmented so waves can move
   new THREE.MeshStandardMaterial({
     color: 0x0e4d73,
-    roughness: 0.22,
+    roughness: 0.12,
     metalness: 0.05,
-    envMapIntensity: 1.1,
+    envMapIntensity: 1.45,
     transparent: true,
-    opacity: 0.94,
+    opacity: 0.96,
   })
 );
 water.rotation.x = -Math.PI / 2;
 water.position.y = -0.03;
-scene.add(water);
+scene.add(water); const waterBasePositions = water.geometry.attributes.position.array.slice(); const sparklePositions = new Float32Array(800 * 3); for (let i = 0; i < 800; i += 1) { const angle = i * 2.399963; const radius = 2 + 58 * Math.abs(Math.sin(i * 12.9898)); sparklePositions[i * 3] = Math.cos(angle) * radius; sparklePositions[i * 3 + 1] = 0; sparklePositions[i * 3 + 2] = Math.sin(angle) * radius; } const sparkleGeometry = new THREE.BufferGeometry(); sparkleGeometry.setAttribute('position', new THREE.BufferAttribute(sparklePositions, 3)); const waterSparkles = new THREE.Points(sparkleGeometry, new THREE.PointsMaterial({ color: 0xcdf1ff, size: 0.11, transparent: true, opacity: 0.45, depthWrite: false, blending: THREE.AdditiveBlending })); waterSparkles.name = 'animated-water-reflections'; waterSparkles.position.y = 0.03; waterSparkles.frustumCulled = false; scene.add(waterSparkles); function updateWater(t) { const positions = water.geometry.attributes.position; for (let i = 0; i < positions.count; i += 1) { const x = waterBasePositions[i * 3]; const y = waterBasePositions[i * 3 + 1]; positions.setZ(i, Math.sin(x * 0.32 + t * 1.4) * 0.035 + Math.sin(y * 0.27 - t * 1.1) * 0.03 + Math.sin((x + y) * 0.13 + t * 0.7) * 0.025); } positions.needsUpdate = true; water.geometry.computeVertexNormals(); waterSparkles.rotation.y = t * 0.012; waterSparkles.position.y = 0.025 + Math.sin(t * 1.7) * 0.015; waterSparkles.material.opacity = 0.3 + 0.28 * (0.5 + 0.5 * Math.sin(t * 2.3)); water.material.envMapIntensity = 1.35 + Math.sin(t * 0.8) * 0.3; water.material.roughness = 0.1 + 0.04 * (0.5 + 0.5 * Math.sin(t * 1.3 + 1)); }
 
 // HDR is used for image-based lighting/reflections only; the visible sky is
 // the gradient dome above. If it is missing, keep the dome, brighten the
@@ -197,7 +197,7 @@ function makeFallbackPlayer() {
 const RIDER_BOTTOM_Y = 0.12; // rider bottom (feet) above the rig origin
 const RIDER_BACK_OFFSET = -0.55; // rider centre behind the origin, to the tail
 const RIDER_BASE_LEAN_X = 0.12; // resting forward lean of the rider
-const MAX_SPEED = 9; // m/s at full throttle
+const MAX_SPEED = 9; const NITRO_MAX_SPEED = 14.5; // m/s at full throttle
 
 const rig = new THREE.Group();
 rig.name = 'maverick-player-rig';
@@ -259,12 +259,12 @@ function updateExhaust(t, speedNorm) {
       positions[i * 3 + 2] = -0.08 - back; // spray streams out behind the tail
     }
     spray.geometry.attributes.position.needsUpdate = true;
-    spray.material.opacity = 0.14 + speedNorm * 0.5;
-    spray.material.size = 0.06 + speedNorm * 0.06;
+    spray.material.opacity = Math.min(0.92, 0.14 + speedNorm * 0.5 + nitroAmount * 0.25);
+    spray.material.size = 0.06 + speedNorm * 0.06 + nitroAmount * 0.04;
   }
 }
 
-// dock_env lives outside the race: it is shown while not racing and can be
+for (const [side, entry] of Object.entries(muzzleExhaust)) { const flame = new THREE.Group(); flame.name = 'nitro-flame-' + side; flame.position.copy(MUZZLE_EXHAUST_POINTS[side]); flame.position.z -= 0.08; flame.visible = false; const outerGeometry = new THREE.ConeGeometry(0.17, 1, 20); outerGeometry.rotateX(-Math.PI / 2); outerGeometry.translate(0, 0, -0.5); const outerMaterial = new THREE.MeshBasicMaterial({ color: 0xff6a00, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }); flame.add(new THREE.Mesh(outerGeometry, outerMaterial)); const innerGeometry = new THREE.ConeGeometry(0.095, 1, 16); innerGeometry.rotateX(-Math.PI / 2); innerGeometry.translate(0, 0, -0.5); const innerMaterial = new THREE.MeshBasicMaterial({ color: 0x7fd8ff, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }); const innerFlame = new THREE.Mesh(innerGeometry, innerMaterial); innerFlame.scale.set(1, 1, 0.72); flame.add(innerFlame); rig.add(flame); entry.flame = flame; entry.flameMaterials = [outerMaterial, innerMaterial]; } const nitroLight = new THREE.PointLight(0xff7a1a, 0, 8, 2); nitroLight.position.set(0, 0.45, -2.1); rig.add(nitroLight); function updateNitroFlames(t) { const flicker = 0.82 + 0.18 * Math.sin(t * 47) + 0.1 * Math.sin(t * 83 + 1); for (const entry of Object.values(muzzleExhaust)) { entry.flame.visible = nitroAmount > 0.02; entry.flame.scale.set(0.75 + nitroAmount * 0.45 * flicker, 0.75 + nitroAmount * 0.45 * flicker, 0.35 + nitroAmount * 1.9 * flicker); entry.flameMaterials[0].opacity = nitroAmount * 0.82; entry.flameMaterials[1].opacity = nitroAmount * 0.95; } nitroLight.intensity = nitroAmount * (7 + flicker * 4); } const foamCanvas = document.createElement('canvas'); foamCanvas.width = 128; foamCanvas.height = 128; const foamContext = foamCanvas.getContext('2d'); foamContext.clearRect(0, 0, 128, 128); for (let i = 0; i < 90; i += 1) { const fx = 64 + Math.sin(i * 39.7) * 52 * Math.abs(Math.sin(i * 7.3)); const fy = 64 + Math.cos(i * 27.1) * 52 * Math.abs(Math.cos(i * 5.9)); foamContext.beginPath(); foamContext.arc(fx, fy, 3 + 9 * Math.abs(Math.sin(i * 11.7)), 0, Math.PI * 2); foamContext.fillStyle = 'rgba(255,255,255,' + (0.16 + 0.5 * Math.abs(Math.sin(i * 3.1))) + ')'; foamContext.fill(); } const foamTexture = new THREE.CanvasTexture(foamCanvas); const wakeTexture = foamTexture.clone(); wakeTexture.wrapS = THREE.RepeatWrapping; wakeTexture.wrapT = THREE.RepeatWrapping; wakeTexture.repeat.set(2, 4); wakeTexture.needsUpdate = true; const wakeGeometry = new THREE.BufferGeometry(); wakeGeometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-0.38, 0, 0, 0.38, 0, 0, -1, 0, -1, 1, 0, -1]), 3)); wakeGeometry.setAttribute('uv', new THREE.BufferAttribute(new Float32Array([0.4, 1, 0.6, 1, 0, 0, 1, 0]), 2)); wakeGeometry.setIndex([0, 2, 1, 1, 2, 3]); const wakeSheet = new THREE.Mesh(wakeGeometry, new THREE.MeshBasicMaterial({ map: wakeTexture, color: 0xeafcff, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide })); wakeSheet.name = 'expanding-wake-foam'; wakeSheet.position.set(0, 0.045, -1.45); wakeSheet.renderOrder = 2; rig.add(wakeSheet); const foamPool = []; const foamGeometry = new THREE.CircleGeometry(0.55, 20); for (let i = 0; i < 80; i += 1) { const foam = new THREE.Mesh(foamGeometry, new THREE.MeshBasicMaterial({ map: foamTexture, color: 0xffffff, transparent: true, opacity: 0, depthWrite: false })); foam.rotation.x = -Math.PI / 2; foam.position.y = 0.04; foam.visible = false; foam.renderOrder = 2; foam.userData = { life: 0, maxLife: 1, growth: 1 }; scene.add(foam); foamPool.push(foam); } let foamTimer = 0; let foamIndex = 0; const sideSprayPositions = new Float32Array(220 * 3); const sideSpraySeeds = Float32Array.from({ length: 220 }, (unused, i) => (i + 0.5) / 220); const sideSprayGeometry = new THREE.BufferGeometry(); sideSprayGeometry.setAttribute('position', new THREE.BufferAttribute(sideSprayPositions, 3)); const sideSpray = new THREE.Points(sideSprayGeometry, new THREE.PointsMaterial({ color: 0xeafcff, size: 0.07, transparent: true, opacity: 0, depthWrite: false })); sideSpray.name = 'hull-side-spray'; sideSpray.frustumCulled = false; rig.add(sideSpray); function updateWake(dt, t, speedNorm) { wakeSheet.scale.set(0.8 + speedNorm * 2.4 + nitroAmount * 0.9, 1, 1.4 + speedNorm * 6.5 + nitroAmount * 2.6); wakeSheet.material.opacity = Math.min(0.82, speedNorm * 0.58 + nitroAmount * 0.18); wakeTexture.offset.y = -(t * (0.35 + speedNorm * 0.9 + nitroAmount * 0.5)) % 1; for (let i = 0; i < sideSpraySeeds.length; i += 1) { const phase = (t * (0.7 + speedNorm * 1.5 + nitroAmount * 0.6) + sideSpraySeeds[i]) % 1; const sideSign = i % 2 === 0 ? -1 : 1; sideSprayPositions[i * 3] = sideSign * (0.42 + phase * (0.65 + speedNorm * 1.15 + nitroAmount * 0.55)); sideSprayPositions[i * 3 + 1] = 0.07 + Math.sin(phase * Math.PI) * (0.18 + speedNorm * 0.5 + nitroAmount * 0.22); sideSprayPositions[i * 3 + 2] = 0.95 - phase * (2.1 + speedNorm * 3.6 + nitroAmount * 1.4); } sideSprayGeometry.attributes.position.needsUpdate = true; sideSpray.material.opacity = Math.min(0.88, speedNorm * 0.72 + nitroAmount * 0.2); sideSpray.material.size = 0.055 + speedNorm * 0.05 + nitroAmount * 0.025; if (speed > 0.6) { foamTimer -= dt; const interval = Math.max(0.024, 0.085 - speedNorm * 0.045 - nitroAmount * 0.02); while (foamTimer <= 0) { foamTimer += interval; const foam = foamPool[foamIndex]; foamIndex = (foamIndex + 1) % foamPool.length; const forwardX = Math.sin(heading); const forwardZ = Math.cos(heading); const lateral = (Math.random() - 0.5) * (0.55 + speedNorm * 0.6 + nitroAmount * 0.4); foam.position.set(rig.position.x - forwardX * 1.75 + forwardZ * lateral, 0.04, rig.position.z - forwardZ * 1.75 - forwardX * lateral); foam.rotation.z = Math.random() * Math.PI * 2; const startScale = 0.55 + speedNorm * 0.75 + nitroAmount * 0.55; foam.scale.set(startScale, startScale, startScale); foam.userData.life = 0; foam.userData.maxLife = 1.5 + speedNorm * 0.9 + nitroAmount * 0.5; foam.userData.growth = 0.9 + speedNorm * 1.5 + nitroAmount * 0.9; foam.material.opacity = 0.78; foam.visible = true; } } for (const foam of foamPool) { if (!foam.visible) continue; foam.userData.life += dt; const foamScale = foam.scale.x + foam.userData.growth * dt; foam.scale.set(foamScale, foamScale, foamScale); foam.material.opacity = 0.78 * Math.max(0, 1 - foam.userData.life / foam.userData.maxLife); if (foam.userData.life >= foam.userData.maxLife) foam.visible = false; } } // dock_env lives outside the race: it is shown while not racing and can be
 // toggled with D in that state. Entering race mode (R) always hides it.
 const dockGroup = new THREE.Group();
 dockGroup.name = 'dock_env';
@@ -368,7 +368,7 @@ loadModel(
 // --- Speed / turn / lean ---------------------------------------------------
 // W/S throttle (D is reserved for the dock), A or arrow keys turn.
 const keys = new Set();
-let speed = 0;
+let speed = 0; let nitroAmount = 0;
 let heading = -0.55;
 let leanRoll = 0;
 let frameCount = 0;
@@ -382,7 +382,7 @@ document.body.append(hud);
 function updateHud() {
   hud.textContent =
     `${raceMode ? 'Race' : 'Outside race'} · dock ${dockGroup.visible ? 'on' : 'off'} (D) · ` +
-    `${speed.toFixed(1)} m/s — W/S throttle, A/←/→ turn, R race`;
+    `${speed.toFixed(1)} m/s${nitroAmount > 0.1 ? ' NITRO' : ''} — W/S throttle, Shift/Space nitro, A/←/→ turn, R race`;
 }
 function applyDockVisibility() {
   dockGroup.visible = dockVisible && !raceMode; // dock only outside a race
@@ -390,7 +390,7 @@ function applyDockVisibility() {
 }
 addEventListener('keydown', (event) => {
   const key = event.key.toLowerCase();
-  if (key.startsWith('arrow')) event.preventDefault();
+  if (key.startsWith('arrow') || key === ' ') event.preventDefault();
   keys.add(key);
   if (event.repeat) return;
   if (key === 'd' && !raceMode) {
@@ -410,14 +410,14 @@ window.__aquax = {
   maverickGroup,
   riderGroup,
   dockGroup,
-  muzzleExhaust,
+  muzzleExhaust, water, waterSparkles, wakeSheet, sideSpray, camera,
   MUZZLE_EXHAUST_POINTS,
   RIDER_BOTTOM_Y,
   RIDER_BACK_OFFSET,
   getState: () => ({
     speed,
     heading,
-    leanRoll,
+    leanRoll, nitroAmount, cameraFov: camera.fov,
     raceMode,
     dockVisible: dockGroup.visible,
   }),
@@ -431,7 +431,7 @@ function resize() {
 addEventListener('resize', resize);
 
 let rafId = null; let lastTime = performance.now(); let elapsed = 0;
-const cameraOffset = new THREE.Vector3(4.4, 1.55, 6.4);
+const cameraForward = new THREE.Vector3(); const cameraRight = new THREE.Vector3(); const cameraDesired = new THREE.Vector3();
 const cameraTarget = new THREE.Vector3();
 // Elapsed time only accumulates while running (tab visible).
 function animate(now) {
@@ -442,12 +442,12 @@ function animate(now) {
   const throttle =
     (keys.has('w') || keys.has('arrowup') ? 1 : 0) -
     (keys.has('s') || keys.has('arrowdown') ? 1 : 0);
-  const turnInput =
+  const nitroActive = (keys.has('shift') || keys.has(' ')) && throttle >= 0; nitroAmount += ((nitroActive ? 1 : 0) - nitroAmount) * Math.min(1, dt * 5); if (!nitroActive && nitroAmount < 0.001) nitroAmount = 0; const turnInput =
     (keys.has('arrowright') ? 1 : 0) -
     (keys.has('a') || keys.has('arrowleft') ? 1 : 0);
-  speed += throttle * (throttle < 0 ? 9 : 5.5) * dt;
+  speed += throttle * (throttle < 0 ? 9 : 5.5) * dt; speed += nitroAmount * 8.5 * dt;
   if (throttle === 0) speed -= speed * 0.45 * dt; // water drag
-  speed = THREE.MathUtils.clamp(speed, 0, MAX_SPEED);
+  const speedCap = MAX_SPEED + (NITRO_MAX_SPEED - MAX_SPEED) * nitroAmount; speed = Math.max(0, speed > speedCap ? Math.max(speedCap, speed - dt * 4) : speed);
   const speedNorm = speed / MAX_SPEED;
 
   heading += turnInput * dt * (0.35 + speedNorm * 0.9);
@@ -475,10 +475,10 @@ function animate(now) {
   riderGroup.rotation.z = leanRoll * 0.65;
   riderGroup.rotation.x = RIDER_BASE_LEAN_X - speedNorm * 0.14;
 
-  updateExhaust(t, speedNorm);
-  cameraTarget.copy(rig.position).add(cameraOffset);
-  camera.position.lerp(cameraTarget, Math.min(1, dt * 3));
-  camera.lookAt(rig.position.x, 0.95 + rig.position.y, rig.position.z);
+  updateWater(t); updateExhaust(t, speedNorm); updateNitroFlames(t); updateWake(dt, t, speedNorm);
+  cameraForward.set(Math.sin(heading), 0, Math.cos(heading)); cameraRight.set(cameraForward.z, 0, -cameraForward.x); cameraDesired.copy(rig.position).addScaledVector(cameraForward, -5.1 - nitroAmount * 0.7).addScaledVector(cameraRight, 1.55); cameraDesired.y = 1.32 + rig.position.y * 0.45;
+  camera.position.lerp(cameraDesired, 1 - Math.exp(-dt * 4.5)); const targetFov = BASE_FOV + Math.min(speedNorm, 1) * 10 + nitroAmount * 10; camera.fov += (targetFov - camera.fov) * (1 - Math.exp(-dt * 3.5)); camera.updateProjectionMatrix();
+  cameraTarget.copy(rig.position).addScaledVector(cameraForward, 4.6); cameraTarget.y = 0.92 + rig.position.y; camera.lookAt(cameraTarget);
   if (mixer) mixer.update(dt);
   frameCount += 1;
   if (frameCount % 12 === 0) updateHud();
