@@ -97,17 +97,17 @@ scene.add(sun);
 const water = new THREE.Mesh(
   new THREE.PlaneGeometry(140, 140, 72, 72), // segmented so waves can move
   new THREE.MeshStandardMaterial({
-    color: 0x0e4d73,
-    roughness: 0.12,
+    color: 0x0a425f,
+    roughness: 0.2,
     metalness: 0.05,
-    envMapIntensity: 1.45,
+    envMapIntensity: 0.85,
     transparent: true,
     opacity: 0.96,
   })
 );
 water.rotation.x = -Math.PI / 2;
 water.position.y = -0.03;
-scene.add(water); const waterBasePositions = water.geometry.attributes.position.array.slice(); const sparklePositions = new Float32Array(800 * 3); for (let i = 0; i < 800; i += 1) { const angle = i * 2.399963; const radius = 2 + 58 * Math.abs(Math.sin(i * 12.9898)); sparklePositions[i * 3] = Math.cos(angle) * radius; sparklePositions[i * 3 + 1] = 0; sparklePositions[i * 3 + 2] = Math.sin(angle) * radius; } const sparkleGeometry = new THREE.BufferGeometry(); sparkleGeometry.setAttribute('position', new THREE.BufferAttribute(sparklePositions, 3)); const waterSparkles = new THREE.Points(sparkleGeometry, new THREE.PointsMaterial({ color: 0xcdf1ff, size: 0.11, transparent: true, opacity: 0.45, depthWrite: false, blending: THREE.AdditiveBlending })); waterSparkles.name = 'animated-water-reflections'; waterSparkles.position.y = 0.03; waterSparkles.frustumCulled = false; scene.add(waterSparkles); function updateWater(t) { const positions = water.geometry.attributes.position; for (let i = 0; i < positions.count; i += 1) { const x = waterBasePositions[i * 3]; const y = waterBasePositions[i * 3 + 1]; positions.setZ(i, Math.sin(x * 0.32 + t * 1.4) * 0.035 + Math.sin(y * 0.27 - t * 1.1) * 0.03 + Math.sin((x + y) * 0.13 + t * 0.7) * 0.025); } positions.needsUpdate = true; water.geometry.computeVertexNormals(); waterSparkles.rotation.y = t * 0.012; waterSparkles.position.y = 0.025 + Math.sin(t * 1.7) * 0.015; waterSparkles.material.opacity = 0.3 + 0.28 * (0.5 + 0.5 * Math.sin(t * 2.3)); water.material.envMapIntensity = 1.35 + Math.sin(t * 0.8) * 0.3; water.material.roughness = 0.1 + 0.04 * (0.5 + 0.5 * Math.sin(t * 1.3 + 1)); }
+scene.add(water); const waterBasePositions = water.geometry.attributes.position.array.slice(); const sparklePositions = new Float32Array(800 * 3); for (let i = 0; i < 800; i += 1) { const angle = i * 2.399963; const radius = 2 + 58 * Math.abs(Math.sin(i * 12.9898)); sparklePositions[i * 3] = Math.cos(angle) * radius; sparklePositions[i * 3 + 1] = 0; sparklePositions[i * 3 + 2] = Math.sin(angle) * radius; } const sparkleGeometry = new THREE.BufferGeometry(); sparkleGeometry.setAttribute('position', new THREE.BufferAttribute(sparklePositions, 3)); const waterSparkles = new THREE.Points(sparkleGeometry, new THREE.PointsMaterial({ color: 0xcdf1ff, size: 0.07, transparent: true, opacity: 0.3, depthWrite: false, blending: THREE.AdditiveBlending })); waterSparkles.name = 'animated-water-reflections'; waterSparkles.position.y = 0.03; waterSparkles.frustumCulled = false; scene.add(waterSparkles); function updateWater(t) { const positions = water.geometry.attributes.position; for (let i = 0; i < positions.count; i += 1) { const x = waterBasePositions[i * 3]; const y = waterBasePositions[i * 3 + 1]; positions.setZ(i, Math.sin(x * 0.32 + t * 1.4) * 0.035 + Math.sin(y * 0.27 - t * 1.1) * 0.03 + Math.sin((x + y) * 0.13 + t * 0.7) * 0.025); } positions.needsUpdate = true; water.geometry.computeVertexNormals(); waterSparkles.rotation.y = t * 0.012; waterSparkles.position.y = 0.025 + Math.sin(t * 1.7) * 0.015; waterSparkles.material.opacity = 0.16 + 0.18 * (0.5 + 0.5 * Math.sin(t * 2.3)); water.material.envMapIntensity = 0.85 + Math.sin(t * 0.8) * 0.18; water.material.roughness = 0.17 + 0.05 * (0.5 + 0.5 * Math.sin(t * 1.3 + 1)); }
 
 // HDR is used for image-based lighting/reflections only; the visible sky is
 // the gradient dome above. If it is missing, keep the dome, brighten the
