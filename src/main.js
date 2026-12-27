@@ -157,7 +157,7 @@ function fallbackMaterial(color, roughness = 0.45) {
 
 function makeFallbackJetski() {
   const group = new THREE.Group();
-  group.name = 'fallback-jetski';
+  group.name = 'fallback-maverick'; group.rotation.y = -Math.PI / 2; // nose +X -> rig forward +Z
   const hull = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), fallbackMaterial(0x12a5b8));
   hull.scale.set(1.6, 0.34, 0.55);
   hull.position.y = 0.3;
@@ -177,7 +177,7 @@ function makeFallbackJetski() {
 
 function makeFallbackPlayer() {
   const group = new THREE.Group();
-  group.name = 'fallback-player';
+  group.name = 'fallback-player'; group.rotation.y = -Math.PI / 2; group.position.set(0, -0.6, 0.2);
   const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.21, 0.5, 6, 14), fallbackMaterial(0xffcf3f, 0.65));
   torso.position.set(-0.35, 1.25, 0);
   torso.rotation.z = -0.18;
@@ -190,83 +190,314 @@ function makeFallbackPlayer() {
   return group;
 }
 
+// --- Maverick + player: one shared rig ------------------------------------
+// Rig forward is +Z (nose), rear is -Z. The Maverick and the player are
+// children of the same rig, so bob, heading, speed and lean move them
+// together; neither model is positioned in world space on its own.
+const RIDER_BOTTOM_Y = 0.12; // rider bottom (feet) above the rig origin
+const RIDER_BACK_OFFSET = -0.55; // rider centre behind the origin, to the tail
+const RIDER_BASE_LEAN_X = 0.12; // resting forward lean of the rider
+const MAX_SPEED = 9; // m/s at full throttle
+
 const rig = new THREE.Group();
+rig.name = 'maverick-player-rig';
 scene.add(rig);
+const maverickGroup = new THREE.Group();
+maverickGroup.name = 'maverick';
+rig.add(maverickGroup);
+const riderGroup = new THREE.Group();
+riderGroup.name = 'player-rider';
+riderGroup.position.set(0, RIDER_BOTTOM_Y, RIDER_BACK_OFFSET);
+rig.add(riderGroup);
 
-const loader = new GLTFLoader();
-let mixer;
-
-function loadModel(path, fallbackLabel, makeFallback, onLoad) {
-  const filename = path.split('/').pop();
-  loader.load(asset(path), (gltf) => {
-    applyEnvironmentReflections(gltf.scene);
-    onLoad(gltf);
-  }, undefined, (error) => {
-    console.error(`${filename} failed to load`, error);
-    rig.add(makeFallback());
-    reportMissingAsset(filename, fallbackLabel);
-  });
+// Fixed muzzle/exhaust points, left and right, in rig space at the tail.
+// These are constants on purpose: they are never derived from model bounds,
+// so swapping or rescaling the Maverick model cannot move the emitters.
+const MUZZLE_EXHAUST_POINTS = Object.freeze({
+  left: Object.freeze(new THREE.Vector3(-0.34, 0.34, -1.58)),
+  right: Object.freeze(new THREE.Vector3(0.34, 0.34, -1.58)),
+});
+const muzzleExhaust = {};
+for (const [side, point] of Object.entries(MUZZLE_EXHAUST_POINTS)) {
+  const emitter = new THREE.Object3D();
+  emitter.name = `muzzle-exhaust-${side}`;
+  emitter.position.copy(point);
+  rig.add(emitter);
+  const nozzle = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.055, 0.075, 0.18, 14),
+    fallbackMaterial(0x1c2b33, 0.55),
+  );
+  nozzle.rotation.x = Math.PI / 2; // cylinder axis -> rig Z, mouth at the tail
+  emitter.add(nozzle);
+  const count = 70;
+  const positions = new Float32Array(count * 3);
+  const seeds = Float32Array.from({ length: count }, (_, i) => (i + 0.5) / count);
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  const spray = new THREE.Points(
+    geometry,
+    new THREE.PointsMaterial({
+      color: 0xe8fbff,
+      size: 0.075,
+      transparent: true,
+      opacity: 0.18,
+      depthWrite: false,
+    }),
+  );
+  spray.name = `muzzle-exhaust-${side}-spray`;
+  spray.frustumCulled = false;
+  emitter.add(spray);
+  muzzleExhaust[side] = { emitter, spray, positions, seeds };
+}
+function updateExhaust(t, speedNorm) {
+  for (const { spray, positions, seeds } of Object.values(muzzleExhaust)) {
+    for (let i = 0; i < seeds.length; i += 1) {
+      const phase = (t * (0.55 + speedNorm * 1.9) + seeds[i]) % 1;
+      const back = phase * (0.65 + speedNorm * 2.6);
+      positions[i * 3] = Math.sin(seeds[i] * 39.7) * 0.09 * phase;
+      positions[i * 3 + 1] = phase * (0.12 + speedNorm * 0.22);
+      positions[i * 3 + 2] = -0.08 - back; // spray streams out behind the tail
+    }
+    spray.geometry.attributes.position.needsUpdate = true;
+    spray.material.opacity = 0.14 + speedNorm * 0.5;
+    spray.material.size = 0.06 + speedNorm * 0.06;
+  }
 }
 
-loadModel('models/jetski_lobby.glb', 'a placeholder jet ski', makeFallbackJetski, (gltf) => {
-  const jetski = normalize(gltf.scene, 3.2, 'length');
-  rig.add(jetski);
-});
+// dock_env lives outside the race: it is shown while not racing and can be
+// toggled with D in that state. Entering race mode (R) always hides it.
+const dockGroup = new THREE.Group();
+dockGroup.name = 'dock_env';
+dockGroup.position.set(-8, 0, -6);
+dockGroup.rotation.y = 0.45;
+scene.add(dockGroup);
+let raceMode = false;
+let dockVisible = true;
 
-loadModel('models/player_lobby.glb', 'a placeholder rider', makeFallbackPlayer, (gltf) => {
-  const player = normalize(gltf.scene, 1.75, 'height');
-  player.position.y += 0.12;  player.position.z -= 0.55;  player.rotation.x = 0.12;
-  rig.add(player);
-  if (gltf.animations.length) {
-    mixer = new THREE.AnimationMixer(gltf.scene);
-    const idle = gltf.animations.find((clip) => /idle/i.test(clip.name)) ?? gltf.animations[0];
-    mixer.clipAction(idle).play();
+function makeFallbackDock() {
+  const group = new THREE.Group();
+  group.name = 'fallback-dock_env';
+  const deck = new THREE.Mesh(
+    new THREE.BoxGeometry(9, 0.25, 3),
+    fallbackMaterial(0x8a6a4a, 0.9),
+  );
+  deck.position.y = 0.55;
+  group.add(deck);
+  for (const x of [-4, -1.4, 1.4, 4]) {
+    for (const z of [-1.2, 1.2]) {
+      const post = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.14, 0.14, 1.3, 10),
+        fallbackMaterial(0x5f4630, 0.95),
+      );
+      post.position.set(x, 0.1, z);
+      group.add(post);
+    }
+  }
+  return group;
+}
+
+const loader = new GLTFLoader();
+let mixer = null;
+function loadModel(path, fallbackLabel, makeFallback, parent, onLoad) {
+  loader.load(
+    asset(path),
+    (gltf) => {
+      try {
+        applyEnvironmentReflections(gltf.scene); onLoad(gltf);
+      } catch (error) {
+        console.error(`${path.split('/').pop()} failed to prepare`, error);
+        parent.add(makeFallback());
+        reportMissingAsset(path.split('/').pop(), fallbackLabel);
+      }
+    },
+    undefined,
+    (error) => {
+      console.error(`${path.split('/').pop()} failed to load`, error);
+      parent.add(makeFallback());
+      reportMissingAsset(path.split('/').pop(), fallbackLabel);
+    },
+  );
+}
+
+loadModel(
+  'models/jetski_lobby.glb',
+  'a placeholder Maverick jet ski',
+  makeFallbackJetski,
+  maverickGroup,
+  (gltf) => {
+    const maverick = normalize(gltf.scene, 3.2, 'length');
+    maverick.name = 'maverick-model';
+    maverickGroup.add(maverick);
+    // Maverick ready on the shared rig.
+  },
+);
+
+loadModel(
+  'models/player_lobby.glb',
+  'a placeholder rider',
+  makeFallbackPlayer,
+  riderGroup,
+  (gltf) => {
+    const player = normalize(gltf.scene, 1.75, 'height');
+    player.name = 'player-model';
+    // Bottom stays at y=0 inside riderGroup, so RIDER_BOTTOM_Y and
+    // RIDER_BACK_OFFSET alone place the rider on the Maverick.
+    // Keep normalize()'s centred, bottom-at-y=0 position.
+    riderGroup.add(player);
+    if (gltf.animations.length > 0) {
+      mixer = new THREE.AnimationMixer(gltf.scene);
+      const idle = gltf.animations.find((clip) => /idle/i.test(clip.name)) ?? gltf.animations[0]; mixer.clipAction(idle).play();
+    }
+    // Rider ready on the shared rig.
+  },
+);
+
+loadModel(
+  'models/dock_env.glb',
+  'a placeholder dock',
+  makeFallbackDock,
+  dockGroup,
+  (gltf) => {
+    const dock = normalize(gltf.scene, 13, 'length');
+    dock.name = 'dock_env-model';
+    dockGroup.add(dock);
+    // Dock ready outside the race.
+  },
+);
+
+// --- Speed / turn / lean ---------------------------------------------------
+// W/S throttle (D is reserved for the dock), A or arrow keys turn.
+const keys = new Set();
+let speed = 0;
+let heading = -0.55;
+let leanRoll = 0;
+let frameCount = 0;
+const hud = document.createElement('div');
+hud.id = 'aquax-hud';
+hud.style.cssText =
+  'position:fixed;left:16px;bottom:16px;z-index:10;padding:8px 12px;' +
+  'border-radius:999px;background:rgba(4,32,44,.72);color:#e8fbff;' +
+  'font:600 13px system-ui,sans-serif;pointer-events:none';
+document.body.append(hud);
+function updateHud() {
+  hud.textContent =
+    `${raceMode ? 'Race' : 'Outside race'} · dock ${dockGroup.visible ? 'on' : 'off'} (D) · ` +
+    `${speed.toFixed(1)} m/s — W/S throttle, A/←/→ turn, R race`;
+}
+function applyDockVisibility() {
+  dockGroup.visible = dockVisible && !raceMode; // dock only outside a race
+  updateHud();
+}
+addEventListener('keydown', (event) => {
+  const key = event.key.toLowerCase();
+  if (key.startsWith('arrow')) event.preventDefault();
+  keys.add(key);
+  if (event.repeat) return;
+  if (key === 'd' && !raceMode) {
+    dockVisible = !dockVisible;
+    applyDockVisibility();
+  } else if (key === 'r') {
+    raceMode = !raceMode;
+    applyDockVisibility();
   }
 });
+addEventListener('keyup', (event) => keys.delete(event.key.toLowerCase()));
+addEventListener('blur', () => keys.clear());
+applyDockVisibility();
 
-rig.rotation.y = -0.55;
+window.__aquax = {
+  rig,
+  maverickGroup,
+  riderGroup,
+  dockGroup,
+  muzzleExhaust,
+  MUZZLE_EXHAUST_POINTS,
+  RIDER_BOTTOM_Y,
+  RIDER_BACK_OFFSET,
+  getState: () => ({
+    speed,
+    heading,
+    leanRoll,
+    raceMode,
+    dockVisible: dockGroup.visible,
+  }),
+};
 
-addEventListener('resize', () => {
+function resize() {
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight);
-});
+}
+addEventListener('resize', resize);
 
-// --- Render loop, paused while the tab is hidden ---------------------------
-// Elapsed time only accumulates while running, so resuming does not jump
-// the bobbing/animation forward by the time spent in the background.
-let rafId = null;
-let lastTime = performance.now();
-let elapsed = 0;
-
+let rafId = null; let lastTime = performance.now(); let elapsed = 0;
+const cameraOffset = new THREE.Vector3(4.4, 1.55, 6.4);
+const cameraTarget = new THREE.Vector3();
+// Elapsed time only accumulates while running (tab visible).
 function animate(now) {
   rafId = requestAnimationFrame(animate);
-  const dt = Math.min((now - lastTime) / 1000, 0.05);
-  lastTime = now;
-  elapsed += dt;
+  const dt = Math.min((now - lastTime) / 1000, 0.05); lastTime = now; elapsed += dt;
   const t = elapsed;
-  rig.position.y = Math.sin(t * 1.6) * 0.06;
-  rig.rotation.z = Math.sin(t * 1.1) * 0.03;
-  rig.rotation.x = Math.sin(t * 0.9 + 1) * 0.02;
-  mixer?.update(dt);
+
+  const throttle =
+    (keys.has('w') || keys.has('arrowup') ? 1 : 0) -
+    (keys.has('s') || keys.has('arrowdown') ? 1 : 0);
+  const turnInput =
+    (keys.has('arrowright') ? 1 : 0) -
+    (keys.has('a') || keys.has('arrowleft') ? 1 : 0);
+  speed += throttle * (throttle < 0 ? 9 : 5.5) * dt;
+  if (throttle === 0) speed -= speed * 0.45 * dt; // water drag
+  speed = THREE.MathUtils.clamp(speed, 0, MAX_SPEED);
+  const speedNorm = speed / MAX_SPEED;
+
+  heading += turnInput * dt * (0.35 + speedNorm * 0.9);
+  rig.position.x += Math.sin(heading) * speed * dt;
+  rig.position.z += Math.cos(heading) * speed * dt;
+  const radius = Math.hypot(rig.position.x, rig.position.z);
+  if (radius > 30) {
+    rig.position.x *= 30 / radius;
+    rig.position.z *= 30 / radius;
+  }
+
+  // Lean into the turn in proportion to turn and speed; rider leans further
+  // and shifts back as speed builds, feet pinned at RIDER_BOTTOM_Y.
+  const leanTarget = -turnInput * speedNorm * 0.42;
+  leanRoll += (leanTarget - leanRoll) * Math.min(1, dt * 5);
+  const bobAmp = 1 - speedNorm * 0.55;
+  rig.position.y = Math.sin(t * 1.6) * 0.06 * bobAmp + speedNorm * 0.05;
+  rig.rotation.set(
+    Math.sin(t * 0.9 + 1) * 0.02 * bobAmp - speedNorm * 0.06,
+    heading,
+    Math.sin(t * 1.1) * 0.03 * bobAmp + leanRoll,
+  );
+  riderGroup.position.y = RIDER_BOTTOM_Y;
+  riderGroup.position.z = RIDER_BACK_OFFSET - speedNorm * 0.18;
+  riderGroup.rotation.z = leanRoll * 0.65;
+  riderGroup.rotation.x = RIDER_BASE_LEAN_X - speedNorm * 0.14;
+
+  updateExhaust(t, speedNorm);
+  cameraTarget.copy(rig.position).add(cameraOffset);
+  camera.position.lerp(cameraTarget, Math.min(1, dt * 3));
+  camera.lookAt(rig.position.x, 0.95 + rig.position.y, rig.position.z);
+  if (mixer) mixer.update(dt);
+  frameCount += 1;
+  if (frameCount % 12 === 0) updateHud();
   renderer.render(scene, camera);
 }
+// Render loop, paused while the tab is hidden.
 
 function startLoop() {
-  if (rafId !== null) return;
-  lastTime = performance.now();
-  rafId = requestAnimationFrame(animate);
+  if (rafId !== null) return; {
+    lastTime = performance.now();
+    rafId = requestAnimationFrame(animate);
+  }
 }
-
 function stopLoop() {
-  if (rafId === null) return;
-  cancelAnimationFrame(rafId);
+  if (rafId === null) return; cancelAnimationFrame(rafId);
   rafId = null;
 }
-
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) stopLoop();
   else startLoop();
-});
-
+}
 if (!document.hidden) startLoop();
