@@ -4,12 +4,14 @@ import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 
 const base = import.meta.env.BASE_URL;
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x0b3b5c);
-scene.fog = new THREE.Fog(0x0b3b5c, 14, 48);
+const horizonColor = 0x0b3b5c;
+scene.background = new THREE.Color(horizonColor);
+scene.fog = new THREE.FogExp2(horizonColor, 0.03);
 
+// Pulled back and lowered, at a three-quarter angle.
 const camera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.1, 100);
-camera.position.set(0, 2.0, 6.8);
-camera.lookAt(0, 1.05, 0);
+camera.position.set(4.4, 1.55, 6.4);
+camera.lookAt(0, 0.95, 0);
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setSize(innerWidth, innerHeight);
@@ -22,6 +24,23 @@ scene.add(new THREE.HemisphereLight(0xffffff, 0x0b3b5c, 0.7));
 const sun = new THREE.DirectionalLight(0xffffff, 2.2);
 sun.position.set(4, 6, 5);
 scene.add(sun);
+
+// Water surface: a smooth, lightly reflective disc that picks up the sun
+// and the HDR environment, fading into the horizon-coloured fog.
+const water = new THREE.Mesh(
+  new THREE.CircleGeometry(70, 64),
+  new THREE.MeshStandardMaterial({
+    color: 0x0e4d73,
+    roughness: 0.12,
+    metalness: 0.05,
+    envMapIntensity: 1.4,
+    transparent: true,
+    opacity: 0.94,
+  })
+);
+water.rotation.x = -Math.PI / 2;
+water.position.y = -0.03;
+scene.add(water);
 
 // HDR is used for image-based lighting only; the background stays 0x0b3b5c.
 new RGBELoader().load(`${base}env/ivy-beach.hdr`, (texture) => {
@@ -57,10 +76,11 @@ loader.load(`${base}models/jetski_lobby.glb`, (gltf) => {
 
 loader.load(`${base}models/player_lobby.glb`, (gltf) => {
   const player = normalize(gltf.scene, 1.75, 'height');
-  // Stand the player in the jetski footwells, slightly behind its centre,
-  // so the jetski stays visible underneath the player.
-  player.position.y += 0.45;
-  player.position.z -= 0.25;
+  // Rider seated lower and further back on the jetski, with a slight
+  // forward tilt, still in the same rig group so it bobs with the craft.
+  player.position.y += 0.12;
+  player.position.z -= 0.55;
+  player.rotation.x = 0.12;
   rig.add(player);
   if (gltf.animations.length) {
     mixer = new THREE.AnimationMixer(player);
