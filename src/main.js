@@ -41,11 +41,11 @@ function reportMissingAsset(filename, fallbackLabel) {
 
 const scene = new THREE.Scene();
 const zenithColor = new THREE.Color(0x0b3b5c);
-const horizonColor = new THREE.Color(0x6fa8bf);
+const horizonColor = new THREE.Color(0x5b96b0);
 // Background and fog share the horizon colour so the water disc melts into
 // the sky at the horizon; neither is ever black, even before/without HDR.
 scene.background = horizonColor.clone();
-scene.fog = new THREE.FogExp2(horizonColor, 0.022);
+scene.fog = new THREE.FogExp2(horizonColor, 0.028);
 
 // Gradient sky dome: the always-present alternative sky. It renders whether
 // or not the HDR loads, so a missing ivy-beach.hdr cannot black out the page.
@@ -57,7 +57,7 @@ function makeSkyDome() {
   const color = new THREE.Color();
   for (let i = 0; i < positions.count; i++) {
     const y = positions.getY(i) / 90; // -1 (below) .. 1 (zenith)
-    if (y >= 0) color.copy(horizonColor).lerp(zenithColor, Math.pow(y, 0.55));
+    if (y >= 0) color.copy(horizonColor).lerp(zenithColor, Math.pow(y, 0.35));
     else color.copy(horizonColor).lerp(deepColor, Math.min(1, -y * 3));
     colors.push(color.r, color.g, color.b);
   }
@@ -98,9 +98,9 @@ const water = new THREE.Mesh(
   new THREE.CircleGeometry(70, 64),
   new THREE.MeshStandardMaterial({
     color: 0x0e4d73,
-    roughness: 0.12,
+    roughness: 0.22,
     metalness: 0.05,
-    envMapIntensity: 1.4,
+    envMapIntensity: 1.1,
     transparent: true,
     opacity: 0.94,
   })
