@@ -499,5 +499,5 @@ function stopLoop() {
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) stopLoop();
   else startLoop();
-}
+});
 if (!document.hidden) startLoop();
