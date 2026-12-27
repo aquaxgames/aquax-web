@@ -268,7 +268,7 @@ function updateExhaust(t, speedNorm) {
 // toggled with D in that state. Entering race mode (R) always hides it.
 const dockGroup = new THREE.Group();
 dockGroup.name = 'dock_env';
-dockGroup.position.set(-8, 0, -6);
+dockGroup.position.set(-11, 0, -9);
 dockGroup.rotation.y = 0.45;
 scene.add(dockGroup);
 let raceMode = false;
@@ -358,7 +358,7 @@ loadModel(
   makeFallbackDock,
   dockGroup,
   (gltf) => {
-    const dock = normalize(gltf.scene, 13, 'length');
+    const dock = normalize(gltf.scene, 9, 'length');
     dock.name = 'dock_env-model';
     dockGroup.add(dock);
     // Dock ready outside the race.
