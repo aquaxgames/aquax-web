@@ -71,7 +71,7 @@ function makeSkyDome() {
 }
 scene.add(makeSkyDome());
 
-// Pulled back and lowered, at a three-quarter angle.
+// Pulled back andlowered, at a three-quarter angle.
 const BASE_FOV = 58;const camera = new THREE.PerspectiveCamera(BASE_FOV, innerWidth / innerHeight, 0.1, 200);
 camera.position.set(3.9, 1.35, -3.5); // low, close, behind at a three-quarter angle
 camera.lookAt(-2.3, 0.9, 3.8); // look forward past the craft, not at it
@@ -298,7 +298,7 @@ function makeFallbackDock() {
 
 const loader = new GLTFLoader();
 let mixer = null;
-function loadModel(path, fallbackLabel, makeFallback, parent, onLoad) {
+function loadGlbWithFallback(path, fallbackLabel, makeFallback, parent, onLoad) {
   loader.load(
     asset(path),
     (gltf) => {
@@ -319,7 +319,7 @@ function loadModel(path, fallbackLabel, makeFallback, parent, onLoad) {
   );
 }
 
-loadModel(
+loadGlbWithFallback(
   'models/jetski_lobby.glb',
   'a placeholder Maverick jet ski',
   makeFallbackJetski,
@@ -332,7 +332,7 @@ loadModel(
   },
 );
 
-loadModel(
+loadGlbWithFallback(
   'models/player_lobby.glb',
   'a placeholder rider',
   makeFallbackPlayer,
@@ -434,7 +434,7 @@ let rafId = null; let lastTime = performance.now(); let elapsed = 0;
 const cameraForward = new THREE.Vector3(); const cameraRight = new THREE.Vector3(); const cameraDesired = new THREE.Vector3();
 const cameraTarget = new THREE.Vector3();
 // Elapsed time only accumulates while running (tab visible).
-function animate(now) {
+function  animate(now=performance.now()){
   rafId = requestAnimationFrame(animate);
   const dt = Math.min((now - lastTime) / 1000, 0.05); lastTime = now; elapsed += dt;
   const t = elapsed;
