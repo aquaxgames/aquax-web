@@ -1,1 +1,17 @@
-{"dependencies":{"three":"latest"},"devDependencies":{"vite":"latest"},"name":"aquax-web","private":true,"scripts":{"build":"vite build","dev":"vite"},"type":"module"}
+{
+  "name": "aquax-web",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "three": "latest"
+  },
+  "devDependencies": {
+    "vite": "^6.0.0"
+  }
+}
