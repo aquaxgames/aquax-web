@@ -24,7 +24,7 @@ sun.position.set(4, 6, 5);
 scene.add(sun);
 
 // HDR is used for image-based lighting only; the background stays 0x0b3b5c.
-new RGBELoader().load(`${base}assets/env/ivy-beach.hdr`, (texture) => {
+new RGBELoader().load(`${base}env/ivy-beach.hdr`, (texture) => {
   texture.mapping = THREE.EquirectangularReflectionMapping;
   scene.environment = texture;
 }, undefined, (error) => console.error('HDR failed to load', error));
@@ -50,12 +50,12 @@ scene.add(rig);
 const loader = new GLTFLoader();
 let mixer;
 
-loader.load(`${base}assets/models/jetski_lobby.glb`, (gltf) => {
+loader.load(`${base}models/jetski_lobby.glb`, (gltf) => {
   const jetski = normalize(gltf.scene, 3.2, 'length');
   rig.add(jetski);
 }, undefined, (error) => console.error('Jetski failed to load', error));
 
-loader.load(`${base}assets/models/player_lobby.glb`, (gltf) => {
+loader.load(`${base}models/player_lobby.glb`, (gltf) => {
   const player = normalize(gltf.scene, 1.75, 'height');
   // Stand the player in the jetski footwells, slightly behind its centre,
   // so the jetski stays visible underneath the player.
