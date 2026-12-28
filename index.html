@@ -204,3 +204,151 @@
 </script>
 </body>
 </html>
+<script type="module">
+/* Materials / reflections / lighting polish. Resolution, DPR, shadows
+   and resize are handled by applyQuality('auto'|'hd'|'balanced')
+   in src/main.js -- this script does not touch pixel ratio. */
+import * as THREE from "three";
+const waitQuality = setInterval(() => {
+  const q = window.__aquax;
+  if (!q || !q.renderer || !q.scene) return;
+  clearInterval(waitQuality);
+  const { renderer, scene, jetGroup, riderGroup, water, playerRig } = q;
+
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.12;
+  if ("outputColorSpace" in renderer) renderer.outputColorSpace = THREE.SRGBColorSpace;
+  if ("environmentIntensity" in scene) scene.environmentIntensity = 1.2;
+  if ("backgroundIntensity" in scene) scene.backgroundIntensity = 1.05;
+
+  /* Quality selector: AUTO / HD / BALANCED -> applyQuality(mode) */
+  const sel = document.createElement("select");
+  sel.id = "qualitySel";
+  sel.setAttribute("aria-label", "Graphics quality");
+  sel.style.cssText = "position:fixed;top:calc(10px + env(safe-area-inset-top));left:calc(10px + env(safe-area-inset-left));z-index:31;padding:9px 10px;border-radius:999px;background:rgba(4,47,66,.78);color:#fff;border:2px solid rgba(125,230,255,.75);font:700 13px system-ui,sans-serif";
+  ["auto", "hd", "balanced"].forEach(m => {
+    const o = document.createElement("option");
+    o.value = m; o.textContent = m.toUpperCase();
+    sel.appendChild(o);
+  });
+  sel.value = document.documentElement.dataset.quality || "auto";
+  sel.addEventListener("change", () => { if (window.applyQuality) window.applyQuality(sel.value); });
+  document.body.appendChild(sel);
+
+  const maxAniso = renderer.capabilities.getMaxAnisotropy();
+  const texSlots = ["map","normalMap","roughnessMap","metalnessMap","aoMap","emissiveMap","bumpMap","alphaMap"];
+  function polishMaterial(mat, glossy) {
+    if (!mat || mat.userData.hq) return mat;
+    let m = mat;
+    if (glossy && mat.isMeshStandardMaterial && !mat.isMeshPhysicalMaterial) {
+      try {
+        m = new THREE.MeshPhysicalMaterial();
+        m.copy(mat);
+        m.clearcoat = 0.7;
+        m.clearcoatRoughness = 0.22;
+        m.sheen = 0.25;
+        m.sheenRoughness = 0.6;
+      } catch (e) { m = mat; }
+    }
+    texSlots.forEach(s => { if (m[s]) { m[s].anisotropy = maxAniso; m[s].needsUpdate = true; } });
+    if ("envMapIntensity" in m) m.envMapIntensity = Math.max(m.envMapIntensity || 1, glossy ? 1.45 : 1.25);
+    if (glossy && "roughness" in m) m.roughness = Math.min(m.roughness, 0.42);
+    m.userData.hq = true;
+    m.needsUpdate = true;
+    return m;
+  }
+  function polish(root, glossy) {
+    if (!root) return;
+    root.traverse(o => {
+      if (o.isMesh) {
+        o.castShadow = true;
+        o.receiveShadow = true;
+        if (Array.isArray(o.material)) o.material = o.material.map(m => polishMaterial(m, glossy));
+        else if (o.material) o.material = polishMaterial(o.material, glossy);
+      }
+      if (o.isHemisphereLight && !o.userData.hq) { o.userData.hq = true; o.intensity *= 1.15; }
+    });
+  }
+
+  /* Water: animated procedural normals + strong sky reflection. */
+  let waterNormal = null;
+  try {
+    const c = document.createElement("canvas"); c.width = c.height = 256;
+    const g = c.getContext("2d");
+    g.fillStyle = "rgb(128,128,255)"; g.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 900; i++) {
+      const x = Math.random() * 256, y = Math.random() * 256, r = 4 + Math.random() * 22;
+      const grad = g.createRadialGradient(x, y, 0, x, y, r);
+      grad.addColorStop(0, "rgba(" + (108 + Math.random() * 40) + "," + (108 + Math.random() * 40) + ",255,0.55)");
+      grad.addColorStop(1, "rgba(128,128,255,0)");
+      g.fillStyle = grad; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
+    }
+    waterNormal = new THREE.CanvasTexture(c);
+    waterNormal.wrapS = waterNormal.wrapT = THREE.RepeatWrapping;
+    waterNormal.repeat.set(90, 90);
+    waterNormal.anisotropy = maxAniso;
+    const wm = Array.isArray(water.material) ? water.material[0] : water.material;
+    wm.normalMap = waterNormal;
+    if (wm.normalScale) wm.normalScale.set(0.42, 0.42);
+    wm.roughness = 0.07;
+    wm.metalness = 0.05;
+    wm.envMapIntensity = 1.75;
+    if (wm.color) wm.color.lerp(new THREE.Color(0x0a6d8c), 0.35);
+    wm.needsUpdate = true;
+  } catch (e) { /* keep original water */ }
+
+  /* Sky: sun glow + drifting soft clouds over the gradient dome. */
+  const skyGroup = new THREE.Group();
+  try {
+    const makeTex = (w, h, draw) => {
+      const c = document.createElement("canvas"); c.width = w; c.height = h;
+      draw(c.getContext("2d"));
+      const t = new THREE.CanvasTexture(c); t.anisotropy = maxAniso; return t;
+    };
+    const sunTex = makeTex(256, 256, g => {
+      const grad = g.createRadialGradient(128,128,0,128,128,128);
+      grad.addColorStop(0, "rgba(255,252,230,1)");
+      grad.addColorStop(0.18, "rgba(255,240,190,0.85)");
+      grad.addColorStop(0.5, "rgba(255,220,150,0.28)");
+      grad.addColorStop(1, "rgba(255,220,150,0)");
+      g.fillStyle = grad; g.fillRect(0,0,256,256);
+    });
+    const sun = new THREE.Sprite(new THREE.SpriteMaterial({ map: sunTex, transparent: true, depthWrite: false, fog: false }));
+    sun.position.set(-260, 190, -420); sun.scale.set(340, 340, 1);
+    skyGroup.add(sun);
+    const cloudTex = makeTex(256, 128, g => {
+      for (let i = 0; i < 26; i++) {
+        const x = 30 + Math.random() * 196, y = 45 + Math.random() * 40, r = 16 + Math.random() * 30;
+        const grad = g.createRadialGradient(x,y,0,x,y,r);
+        grad.addColorStop(0, "rgba(255,255,255,0.5)");
+        grad.addColorStop(1, "rgba(255,255,255,0)");
+        g.fillStyle = grad; g.beginPath(); g.arc(x,y,r,0,7); g.fill();
+      }
+    });
+    for (let i = 0; i < 22; i++) {
+      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: cloudTex, transparent: true, opacity: 0.55 + Math.random() * 0.35, depthWrite: false, fog: false }));
+      const a = Math.random() * Math.PI * 2, d = 320 + Math.random() * 260;
+      s.position.set(Math.cos(a) * d, 95 + Math.random() * 110, Math.sin(a) * d);
+      const w = 150 + Math.random() * 190;
+      s.scale.set(w, w * 0.42, 1);
+      skyGroup.add(s);
+    }
+    scene.add(skyGroup);
+  } catch (e) { /* gradient sky remains */ }
+
+  let passes = 0;
+  const polishAll = () => { polish(scene, false); polish(jetGroup, true); polish(riderGroup, true); };
+  polishAll();
+  const repolish = setInterval(() => { polishAll(); if (++passes > 14) clearInterval(repolish); }, 1500);
+
+  let last = performance.now();
+  function tick(now) {
+    requestAnimationFrame(tick);
+    const dt = Math.min(now - last, 100); last = now;
+    if (waterNormal) { waterNormal.offset.x += dt * 0.000008; waterNormal.offset.y += dt * 0.000013; }
+    if (playerRig) { skyGroup.position.x = playerRig.position.x; skyGroup.position.z = playerRig.position.z; }
+    skyGroup.rotation.y += dt * 0.0000016;
+  }
+  requestAnimationFrame(tick);
+}, 150);
+</script>
