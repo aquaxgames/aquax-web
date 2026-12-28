@@ -749,3 +749,36 @@ export function installUltra(ctx) {
     }
   }, 100);
 }
+
+// Visual tuning from live verification: foam only on the highest crests,
+// deeper water colour, and the jump button clear of the PLAY card/controls.
+{
+  let tuned = false;
+  const tune = setInterval(() => {
+    const aq = window.__aquax;
+    const jumpBtn = document.getElementById('jumpBtn');
+    if (jumpBtn) jumpBtn.style.bottom = '432px';
+    if (tuned || !aq || !aq.ultra || !aq.sea) return;
+    const mat = aq.sea.material;
+    if (!mat || !mat.customProgramCacheKey ||
+        String(mat.customProgramCacheKey()).indexOf('gerstner') === -1) return;
+    tuned = true;
+    clearInterval(tune);
+    mat.color.set(0x075a75);
+    mat.roughness = 0.18;
+    mat.envMapIntensity = 1.1;
+    const original = mat.onBeforeCompile;
+    mat.onBeforeCompile = (shader, renderer) => {
+      original(shader, renderer);
+      shader.fragmentShader = shader.fragmentShader
+        .replace('smoothstep(0.62, 1.05, vCrest + foamN * 0.6)',
+                 'smoothstep(0.88, 1.28, vCrest + foamN * 0.35)')
+        .replace('smoothstep(0.78, 0.97, wfbm(vWorldPos.xz * 1.4 - uTime * 0.3)) * 0.35',
+                 'smoothstep(0.9, 0.99, wfbm(vWorldPos.xz * 1.4 - uTime * 0.3)) * 0.18')
+        .replace('clamp(foam, 0.0, 1.0) * 0.8', 'clamp(foam, 0.0, 1.0) * 0.55');
+    };
+    mat.customProgramCacheKey = () => 'aquax-gerstner-water-tuned';
+    mat.needsUpdate = true;
+  }, 250);
+  setTimeout(() => clearInterval(tune), 30000);
+}
