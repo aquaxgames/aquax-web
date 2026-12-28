@@ -284,3 +284,8 @@ waitForGame((g) => {
   }
   requestAnimationFrame(frame);
 });
+// Keep quality picker and bottom HUD clear of the legacy status bar.
+const aqFix = document.createElement('style');
+aqFix.textContent = '#qualitySel{position:fixed!important;right:10px!important;left:auto!important;top:178px!important;z-index:30!important}' +
+  '#aqLeftBottom,#aqRightBottom{bottom:74px!important}';
+document.head.appendChild(aqFix);
