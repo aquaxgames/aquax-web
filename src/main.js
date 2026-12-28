@@ -78,7 +78,7 @@ camera.lookAt(-2.3, 0.9, 3.8); // look forward past the craft, not at it
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setSize(innerWidth, innerHeight);
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setPixelRatio(Math.min(devicePixelRatio, 3));
 renderer.setClearColor(horizonColor, 1); // never a black clear colour
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -469,6 +469,7 @@ function seatRider(object) {
 
 seatRider();
 Object.assign(window.__aquax, {
+  renderer,scene,camera,
   CONFIG, playerRig, jetGroup, riderGroup, seatRider, toggleDock,
 });
 
