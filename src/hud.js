@@ -304,3 +304,18 @@ setInterval(() => {
     }
   }
 }, 800);
+
+// ULTRA is the default preset (see ultra.js). The HUD quality caps above
+// predate it, so re-assert the active preset after HUD init and after any
+// quality change; existing pause/restart/quality controls are preserved.
+{
+  const reassertUltra = () => {
+    const ultra = window.__aquax && window.__aquax.ultra;
+    if (ultra) ultra.applyQuality(ultra.mode, false);
+  };
+  const sel = document.getElementById('qualitySel');
+  if (sel) sel.addEventListener('change', reassertUltra);
+  addEventListener('resize', reassertUltra);
+  setTimeout(reassertUltra, 0);
+  setTimeout(reassertUltra, 600);
+}
