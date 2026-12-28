@@ -289,3 +289,18 @@ const aqFix = document.createElement('style');
 aqFix.textContent = '#qualitySel{position:fixed!important;right:10px!important;left:auto!important;top:178px!important;z-index:30!important}' +
   '#aqLeftBottom,#aqRightBottom{bottom:74px!important}';
 document.head.appendChild(aqFix);
+// Tone wake foam down (no whitening) and keep AUTO-THROTTLE off the HUD.
+setInterval(() => {
+  const g = window.__aquax;
+  g?.scene?.traverse((o) => {
+    if (/wake|foam|spray/.test((o.name || '').toLowerCase()) && o.material) {
+      o.material.transparent = true;
+      if (o.material.opacity > 0.38) o.material.opacity = 0.38;
+    }
+  });
+  for (const b of document.querySelectorAll('button')) {
+    if (/AUTO-THROTTLE/.test(b.textContent)) {
+      b.style.top = '232px'; b.style.right = '10px'; b.style.left = 'auto';
+    }
+  }
+}, 800);
