@@ -758,3 +758,21 @@ export function installUltra(ctx) {
     }
   }, 100);
 }
+
+// The PMREM render-target texture is for reflections (scene.environment);
+// as scene.background it renders as a flat colour, so keep the game's sky.
+// Also keep the ULTRA buttons clear of the existing touch controls.
+{
+  let ticks = 0;
+  const fix = setInterval(() => {
+    ticks++;
+    const aq = window.__aquax;
+    if (aq && aq.scene && aq.scene.background && aq.scene.background.isRenderTargetTexture)
+      aq.scene.background = new THREE.Color(0x8fd3e8);
+    const jumpBtn = document.getElementById('jumpBtn');
+    if (jumpBtn) jumpBtn.style.bottom = '218px';
+    const muteBtn = document.getElementById('muteBtn');
+    if (muteBtn) { muteBtn.style.top = '112px'; muteBtn.style.right = 'auto'; muteBtn.style.left = '14px'; }
+    if (ticks > 120) clearInterval(fix);
+  }, 250);
+}
