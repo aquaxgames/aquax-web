@@ -54,3 +54,6 @@ function tick(now){
   const k=Math.min(1,speed/24);wake.scale.set(.6+k*1.5,.5+k*1.3,1);wake.material.opacity=.18+.5*k;}
 }
 requestAnimationFrame(tick);
+
+setTimeout(()=>{const n=document.getElementById('asset-fallback-notice');if(n)n.style.display='none';},6000);
+
