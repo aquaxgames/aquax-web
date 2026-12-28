@@ -352,7 +352,7 @@ loadGlbWithFallback(
   },
 );
 
-loadModel(
+loadGlbWithFallback(
   'models/dock_env.glb',
   'a placeholder dock',
   makeFallbackDock,
