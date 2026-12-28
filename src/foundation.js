@@ -61,6 +61,10 @@ setTimeout(()=>{const n=document.getElementById('asset-fallback-notice');if(n)n.
 // Auto-steer through the game's own heading so raceWorld cannot erase the assist.
 let userUntil=0;
 
+// White foam wake (never red) + mobile HUD spacing.
+const ms=document.createElement('style');ms.textContent='@media(max-width:640px){#course-arrow{top:104px!important;font-size:13px}#race-hud{max-width:96vw!important;font-size:12px!important}#race-message{top:142px!important}}';document.head.appendChild(ms);
+setInterval(()=>{const A=window.__aquax;if(!A||!A.scene)return;A.scene.traverse(o=>{const n=(o.name||'').toLowerCase();if(o.isMesh&&/wake|foam|spray/.test(n)&&o.material&&o.material.color){o.material.color.set(0xffffff);if(o.material.transparent)o.material.opacity=Math.min(o.material.opacity,.55);}});},700);
+
 // Sync with raceWorld: 9 checkpoints, 3 laps.
 CPS.length=0;CPS.push([-24,42],[-52,12],[-52,-48],[-24,-112],[24,-132],[54,-82],[52,-14],[22,34],[0,4]);
 setInterval(()=>{
