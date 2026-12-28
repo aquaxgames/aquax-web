@@ -78,7 +78,7 @@ camera.lookAt(-2.3, 0.9, 3.8); // look forward past the craft, not at it
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setSize(innerWidth, innerHeight);
-renderer.setPixelRatio(Math.min(devicePixelRatio, 3));
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.setClearColor(horizonColor, 1); // never a black clear colour
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -552,3 +552,85 @@ document.addEventListener('visibilitychange', () => {
   else startLoop();
 });
 if (!document.hidden) startLoop();
+
+// --- Quality: applyQuality('auto' | 'hd' | 'balanced') -------------------
+// auto:     DPR up to 2, 2048 shadows, adapts DPR down/up to stay smooth.
+// hd:       DPR up to 2, 2048 shadows, fixed (no adaptation).
+// balanced: DPR up to 1.5, 1024 shadows, fixed (lighter on battery/GPU).
+// Antialiasing is enabled where the renderer is created above.
+const QUALITY_PRESETS = {
+  auto: { dprCap: 2, shadowMapSize: 2048 },
+  hd: { dprCap: 2, shadowMapSize: 2048 },
+  balanced: { dprCap: 1.5, shadowMapSize: 1024 },
+};
+let qualityMode = 'auto';
+let qualityDpr = Math.min(window.devicePixelRatio || 1, QUALITY_PRESETS.auto.dprCap);
+
+function applyQuality(mode = 'auto') {
+  if (!Object.prototype.hasOwnProperty.call(QUALITY_PRESETS, mode)) mode = 'auto';
+  qualityMode = mode;
+  const preset = QUALITY_PRESETS[mode];
+  qualityDpr = Math.min(window.devicePixelRatio || 1, preset.dprCap);
+
+  renderer.setPixelRatio(qualityDpr);
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  scene.traverse((object) => {
+    if (object.isDirectionalLight) {
+      object.castShadow = true;
+      object.shadow.mapSize.set(preset.shadowMapSize, preset.shadowMapSize);
+      object.shadow.bias = -0.0002;
+      object.shadow.normalBias = 0.02;
+      object.shadow.radius = 4;
+      if (object.shadow.map) {
+        object.shadow.map.dispose();
+        object.shadow.map = null;
+      }
+    }
+  });
+
+  document.documentElement.dataset.quality = mode;
+  try { localStorage.setItem('aquax-quality', mode); } catch (e) { /* private mode */ }
+  return { mode, dpr: qualityDpr, shadowMapSize: preset.shadowMapSize };
+}
+
+window.applyQuality = applyQuality;
+if (window.__aquax) window.__aquax.applyQuality = applyQuality;
+
+window.addEventListener('resize', () => applyQuality(qualityMode));
+
+// Auto mode only: adapt DPR in 0.25 steps to hold a smooth frame rate.
+let qualityLastFrame = performance.now();
+let qualityFrameEma = 16.7;
+let qualityFrames = 0;
+let qualityLastAdjust = 0;
+function adaptQuality(now) {
+  requestAnimationFrame(adaptQuality);
+  const dt = now - qualityLastFrame;
+  qualityLastFrame = now;
+  if (qualityMode !== 'auto') return;
+  if (dt > 0 && dt < 250) qualityFrameEma = qualityFrameEma * 0.95 + dt * 0.05;
+  if (++qualityFrames < 90 || now - qualityLastAdjust < 3500) return;
+  qualityFrames = 0;
+  const cap = Math.min(window.devicePixelRatio || 1, QUALITY_PRESETS.auto.dprCap);
+  let next = qualityDpr;
+  if (qualityFrameEma > 24 && qualityDpr > 1) next = Math.max(1, qualityDpr - 0.25);
+  else if (qualityFrameEma < 17.2 && qualityDpr < cap) next = Math.min(cap, qualityDpr + 0.25);
+  if (next !== qualityDpr) {
+    qualityDpr = next;
+    qualityLastAdjust = now;
+    renderer.setPixelRatio(qualityDpr);
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  }
+}
+requestAnimationFrame(adaptQuality);
+
+applyQuality(
+  new URLSearchParams(window.location.search).get('quality')
+    || (() => { try { return localStorage.getItem('aquax-quality'); } catch (e) { return null; } })()
+    || 'auto',
+);
