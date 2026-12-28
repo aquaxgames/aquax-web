@@ -699,3 +699,62 @@ export function installUltra(ctx) {
   if (window.__aquax) window.__aquax.ultra = api;
   return api;
 }
+
+// Self-install fallback: main.js installs ULTRA explicitly, but if anything
+// in its first synchronous frame throws before that call is reached, install
+// from the published runtime handles instead so ULTRA still comes up.
+{
+  let attempts = 0;
+  const timer = setInterval(() => {
+    attempts++;
+    const aq = window.__aquax;
+    if (aq && aq.ultra) { clearInterval(timer); return; }
+    if (!aq || !aq.renderer || !aq.scene || !aq.camera || !aq.playerRig) {
+      if (attempts > 200) clearInterval(timer);
+      return;
+    }
+    clearInterval(timer);
+    try {
+      if (typeof aq.getState === 'function') {
+        const syncState = () => { try { aq.state = aq.getState(); } catch (e) { /* keep last */ } };
+        syncState();
+        setInterval(syncState, 100);
+      }
+      let sun = aq.sun || null;
+      if (!sun) aq.scene.traverse((o) => { if (!sun && o.isDirectionalLight) sun = o; });
+      let gates = aq.scene.getObjectByName('ultra-gates');
+      if (!gates) {
+        gates = new THREE.Group(); gates.name = 'ultra-gates';
+        const mats = [0x00e5ff, 0xffa726].map((emissive) => new THREE.MeshStandardMaterial({
+          color: 0x0a2028, emissive, emissiveIntensity: 2.6, roughness: 0.25, metalness: 0.4 }));
+        for (let i = 0; i < 9; i++) {
+          const gate = new THREE.Mesh(new THREE.TorusGeometry(11, 0.42, 10, 48), mats[i % 2]);
+          gate.position.set(0, 8, -150 - i * 165);
+          gates.add(gate);
+          for (const side of [-1, 1]) {
+            const post = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.5, 9, 8), mats[0]);
+            post.position.set(side * 11, 4.5, -150 - i * 165);
+            gates.add(post);
+          }
+        }
+        aq.scene.add(gates);
+      }
+      const base = (import.meta.env && import.meta.env.BASE_URL) || '/';
+      installUltra({
+        renderer: aq.renderer, scene: aq.scene, camera: aq.camera,
+        water: aq.sea || aq.water, sun, playerRig: aq.playerRig,
+        jetGroup: aq.jetGroup, gates,
+        asset: (p) => `${base.endsWith('/') ? base : base + '/'}${p.replace(/^\//, '')}`,
+        reportMissingAsset: (name) => console.warn('[AquaX] missing asset, using fallback:', name),
+      });
+    } catch (err) {
+      console.error('[AquaX] ULTRA install failed', err);
+      const el = document.createElement('div');
+      el.id = 'ultraError';
+      el.textContent = 'ULTRA failed to start: ' + (err && err.message ? err.message : err);
+      el.style.cssText = 'position:fixed;left:12px;bottom:12px;z-index:99;background:#5b1020;color:#fff;' +
+        'padding:10px 14px;border-radius:10px;font:600 13px system-ui,sans-serif;max-width:85vw';
+      document.body.appendChild(el);
+    }
+  }, 100);
+}
