@@ -664,7 +664,7 @@ ultraGates.name = 'ultra-gates';
 scene.add(ultraGates);
 installUltra({
   renderer, scene, camera, sun, playerRig, jetGroup,
-  water: sea, gates: ultraGates, asset, reportMissingAsset,
+  water: water, gates: ultraGates, asset, reportMissingAsset,
 });
 // Re-assert the preset after main's own resize handler has run.
 addEventListener('resize', () => {
