@@ -1,0 +1,480 @@
+<!doctype html>
+<html lang="en-CA">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>AquaX — Ottawa Visual Prototype</title>
+<!-- VISUAL PROTOTYPE ONLY (branch: visual-prototype-ottawa). Not merged, not published.
+     Assets: 100% procedural geometry + canvas textures authored in this file. No models,
+     photos, fonts or paid assets. Only library: three@0.160.0 (MIT, same version as
+     package.json) loaded from jsDelivr CDN. See docs/visual-prototype-ottawa.md. -->
+<style>
+ html,body{margin:0;height:100%;overflow:hidden;background:#0a1a26;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#fff}
+ #c{position:fixed;inset:0;display:block;touch-action:none}
+ .hud{position:fixed;pointer-events:none;text-shadow:0 2px 10px rgba(0,0,0,.55);z-index:5}
+ #top{top:14px;left:16px}
+ #top .brand{font-weight:900;font-style:italic;font-size:26px;letter-spacing:.5px}
+ #top .brand span{color:#ff2b2b}
+ #top .sub{font-size:11px;letter-spacing:2.5px;opacity:.85;font-weight:700}
+ #stats{top:14px;right:16px;text-align:right;font-weight:800;font-size:14px;line-height:1.5}
+ #stats small{opacity:.75;font-weight:600}
+ #speed{right:20px;bottom:18px;text-align:right}
+ #speed b{font-size:64px;font-style:italic;line-height:.9}
+ #speed small{display:block;letter-spacing:3px;font-weight:800;opacity:.85}
+ #nitroWrap{left:50%;transform:translateX(-50%);bottom:22px;width:min(340px,52vw)}
+ #nitroWrap label{font-size:11px;letter-spacing:3px;font-weight:900;display:flex;justify-content:space-between}
+ #nitroBar{height:10px;border:2px solid rgba(255,255,255,.75);border-radius:99px;overflow:hidden;background:rgba(0,0,0,.35);margin-top:4px}
+ #nitroFill{height:100%;width:100%;background:linear-gradient(90deg,#ff7a00,#ffd400,#fff);transition:width .08s linear}
+ #msg{top:18%;left:0;right:0;text-align:center;font-size:clamp(22px,5vw,44px);font-weight:900;font-style:italic;letter-spacing:1px}
+ #help{left:16px;bottom:16px;font-size:12px;line-height:1.6;opacity:.92;font-weight:600}
+ #vignette{position:fixed;inset:0;pointer-events:none;z-index:4;background:radial-gradient(ellipse at center,transparent 52%,rgba(2,10,20,.55) 100%);opacity:.55}
+ #speedlines{position:fixed;inset:-10%;pointer-events:none;z-index:4;opacity:0;background:repeating-conic-gradient(from 0deg at 50% 50%,transparent 0 6deg,rgba(255,255,255,.14) 6deg 6.6deg,transparent 6.6deg 13deg);-webkit-mask-image:radial-gradient(ellipse at center,transparent 46%,#000 78%);mask-image:radial-gradient(ellipse at center,transparent 46%,#000 78%)}
+ #start{position:fixed;inset:0;z-index:10;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:linear-gradient(180deg,rgba(4,18,32,.25),rgba(4,18,32,.72));text-align:center;padding:20px}
+ #start h1{margin:0;font-size:clamp(34px,8vw,72px);font-style:italic;font-weight:900}
+ #start h1 span{color:#ff2b2b}
+ #start p{margin:0;max-width:560px;line-height:1.55;font-weight:600;opacity:.95}
+ #start button{pointer-events:auto;cursor:pointer;border:0;border-radius:99px;padding:16px 46px;font-size:20px;font-weight:900;font-style:italic;color:#fff;background:linear-gradient(90deg,#e10600,#ff5a00);box-shadow:0 12px 34px rgba(255,60,0,.45)}
+ #start button:hover{filter:brightness(1.12)}
+ .touch{position:fixed;bottom:84px;z-index:8;display:none;gap:12px}
+ .touch button{width:68px;height:68px;border-radius:50%;border:2px solid rgba(255,255,255,.7);background:rgba(0,0,0,.35);color:#fff;font-size:24px;font-weight:900}
+ #touchL{left:16px}#touchR{right:16px}
+ @media(pointer:coarse){.touch{display:flex}#help{display:none}#speed{bottom:164px}}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="vignette"></div><div id="speedlines"></div>
+<div class="hud" id="top"><div class="brand">AQUA<span>X</span></div><div class="sub">OTTAWA · VISUAL PROTOTYPE</div></div>
+<div class="hud" id="stats"><div id="pos">POS 1/2</div><div id="dist">0 m</div><div><small id="fps">FPS —</small></div></div>
+<div class="hud" id="msg"></div>
+<div class="hud" id="help">W/↑ throttle · S/↓ brake<br>A D / ← → steer · SHIFT/SPACE nitro<br>C camera · R restart</div>
+<div class="hud" id="nitroWrap"><label><span>NITRO</span><span id="nitroPct">100%</span></label><div id="nitroBar"><div id="nitroFill"></div></div></div>
+<div class="hud" id="speed"><b id="kmh">0</b><small>KM/H</small></div>
+<div class="touch" id="touchL"><button id="btnL" aria-label="Steer left">◀</button><button id="btnR" aria-label="Steer right">▶</button></div>
+<div class="touch" id="touchR"><button id="btnN" aria-label="Nitro">N₂O</button></div>
+<div id="start">
+ <h1>AQUA<span>X</span> OTTAWA</h1>
+ <p>One playable Ottawa River segment: Parliament Hill, one steel-truss bridge, a red AquaX jet ski with rider, natural water with reflections, waves, foam and spray — and one rival. Cinematic chase camera, speed and nitro included.</p>
+ <button id="play">▶ RACE THE PROTOTYPE</button>
+ <p style="font-size:12px;opacity:.8">Prototype branch only · procedural assets only · main race untouched</p>
+</div>
+<script type="module">
+import * as THREE from 'three';
+const t0=performance.now();
+const canvas=document.getElementById('c');
+const renderer=new THREE.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'});
+let pixelRatio=Math.min(devicePixelRatio||1,1.75);
+renderer.setPixelRatio(pixelRatio);
+renderer.setSize(innerWidth,innerHeight);
+renderer.shadowMap.enabled=true;
+renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.toneMapping=THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure=1.12;
+renderer.outputColorSpace=THREE.SRGBColorSpace;
+const scene=new THREE.Scene();
+scene.fog=new THREE.Fog(0xc7dbe8,180,950);
+const camera=new THREE.PerspectiveCamera(62,innerWidth/innerHeight,.1,2400);
+camera.position.set(0,4,14);
+const SUN=new THREE.Vector3(-.55,.62,-.45).normalize();
+const sun=new THREE.DirectionalLight(0xfff2d8,3.2);
+sun.position.copy(SUN).multiplyScalar(220);
+sun.castShadow=true;
+sun.shadow.mapSize.set(2048,2048);
+sun.shadow.camera.left=-70;sun.shadow.camera.right=70;sun.shadow.camera.top=90;sun.shadow.camera.bottom=-40;
+sun.shadow.camera.far=520;sun.shadow.bias=-.0004;
+scene.add(sun,sun.target);
+scene.add(new THREE.HemisphereLight(0xbfe3ff,0x2e4a38,1.05));
+/* ---------- procedural canvas textures (no external assets) ---------- */
+function canvasTex(w,h,draw){const cv=document.createElement('canvas');cv.width=w;cv.height=h;draw(cv.getContext('2d'),w,h);const tx=new THREE.CanvasTexture(cv);tx.colorSpace=THREE.SRGBColorSpace;tx.anisotropy=4;return tx;}
+const facadeTex=canvasTex(512,256,(g,w,h)=>{g.fillStyle='#b59a72';g.fillRect(0,0,w,h);
+ for(let y=0;y<h;y+=16){g.fillStyle=y%32?'rgba(0,0,0,.08)':'rgba(255,255,255,.07)';g.fillRect(0,y,w,2);}
+ for(let r=0;r<4;r++)for(let i=0;i<14;i++){const x=18+i*35,y=28+r*56;
+  g.fillStyle='#8a744e';g.fillRect(x-3,y-6,20,42);g.fillStyle=r%2?'#ffe9a8':'#33424e';
+  g.beginPath();g.moveTo(x,y+34);g.lineTo(x,y+8);g.quadraticCurveTo(x+7,y-4,x+14,y+8);g.lineTo(x+14,y+34);g.fill();}});
+facadeTex.wrapS=facadeTex.wrapT=THREE.RepeatWrapping;
+const clockTex=canvasTex(256,256,(g)=>{g.fillStyle='#f4ecd8';g.beginPath();g.arc(128,128,118,0,7);g.fill();
+ g.strokeStyle='#3a3325';g.lineWidth=10;g.stroke();g.fillStyle='#3a3325';
+ for(let i=0;i<12;i++){const a=i/12*Math.PI*2;g.save();g.translate(128+Math.sin(a)*96,128-Math.cos(a)*96);g.rotate(a);g.fillRect(-4,-14,8,28);g.restore();}
+ g.lineWidth=13;g.lineCap='round';g.beginPath();g.moveTo(128,128);g.lineTo(128+52,128-34);g.stroke();
+ g.lineWidth=9;g.beginPath();g.moveTo(128,128);g.lineTo(128-16,128-86);g.stroke();});
+const decalTex=canvasTex(512,128,(g,w,h)=>{g.clearRect(0,0,w,h);g.font='italic 900 74px system-ui,sans-serif';
+ g.fillStyle='#fff';g.fillText('AQUA',18,88);g.fillStyle='#ffd400';g.fillText('X',292,88);});
+const foamTex=canvasTex(128,128,(g)=>{const r=g.createRadialGradient(64,64,2,64,64,62);
+ r.addColorStop(0,'rgba(255,255,255,.95)');r.addColorStop(.55,'rgba(255,255,255,.45)');r.addColorStop(1,'rgba(255,255,255,0)');
+ g.fillStyle=r;g.fillRect(0,0,128,128);});
+/* ---------- sky ---------- */
+const sky=new THREE.Mesh(new THREE.SphereGeometry(1500,24,14),new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,fog:false,
+ uniforms:{sunDir:{value:SUN}},vertexShader:'varying vec3 vD;void main(){vD=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+ fragmentShader:`varying vec3 vD;uniform vec3 sunDir;void main(){float h=clamp(vD.y,0.,1.);
+ vec3 col=mix(vec3(.88,.93,.96),vec3(.25,.55,.85),pow(h,.55));
+ float s=max(dot(vD,sunDir),0.);col+=vec3(1.,.85,.6)*pow(s,220.)*1.6+vec3(1.,.8,.55)*pow(s,8.)*.22;
+ col=mix(col,vec3(.93,.95,.96),smoothstep(.16,.0,vD.y));gl_FragColor=vec4(col,1.);}`}));
+scene.add(sky);
+/* clouds: soft billboard puffs */
+const cloudMat=new THREE.SpriteMaterial({map:foamTex,color:0xffffff,transparent:true,opacity:.55,depthWrite:false,fog:false});
+for(let i=0;i<26;i++){const s=new THREE.Sprite(cloudMat);const sc=90+Math.random()*170;
+ s.scale.set(sc,sc*.32,1);s.position.set((Math.random()-.5)*1100,120+Math.random()*150,-Math.random()*1100+150);scene.add(s);}
+/* ---------- water: waves + fresnel reflection + sun glitter + foam ---------- */
+const waterUniforms={uTime:{value:0},uSun:{value:SUN},uCam:{value:camera.position}};
+const water=new THREE.Mesh(new THREE.PlaneGeometry(340,1500,110,220),new THREE.ShaderMaterial({
+ uniforms:waterUniforms,transparent:false,fog:false,
+ vertexShader:`uniform float uTime;varying vec3 vW;varying float vCrest;
+ float wave(vec2 p,float t){return sin(p.x*.16+t*1.35)*.16+sin(p.y*.11-t*1.05)*.2+sin((p.x+p.y)*.055+t*.6)*.26+sin(p.y*.42-t*2.2)*.05;}
+ void main(){vec4 wp=modelMatrix*vec4(position,1.);float h=wave(wp.xz,uTime);wp.y+=h;vCrest=h;vW=wp.xyz;
+ gl_Position=projectionMatrix*viewMatrix*wp;}`,
+ fragmentShader:`uniform float uTime;uniform vec3 uSun;uniform vec3 uCam;varying vec3 vW;varying float vCrest;
+ float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+ float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+ return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
+ void main(){vec2 p=vW.xz;float t=uTime;
+ float e=.55;float n0=noise(p*.55+vec2(t*.7,-t*1.1))+noise(p*1.7+vec2(-t*1.3,t*.5))*.5;
+ float nx=noise((p+vec2(e,0))*.55+vec2(t*.7,-t*1.1))+noise((p+vec2(e,0))*1.7+vec2(-t*1.3,t*.5))*.5;
+ float nz=noise((p+vec2(0,e))*.55+vec2(t*.7,-t*1.1))+noise((p+vec2(0,e))*1.7+vec2(-t*1.3,t*.5))*.5;
+ vec3 N=normalize(vec3((n0-nx)*1.15,1.,(n0-nz)*1.15));
+ vec3 V=normalize(uCam-vW);float fres=pow(1.-max(dot(N,V),0.),3.);
+ vec3 deep=vec3(.015,.14,.20),shallow=vec3(.05,.38,.44),skyCol=vec3(.55,.74,.88);
+ vec3 col=mix(deep,shallow,clamp(vCrest*1.4+.45,0.,1.));
+ /* reflected landmarks: warm Parliament smear on the left bank, green roof/bridge tint */
+ float streak=noise(vec2(p.x*2.4,p.y*.16-t*.7));
+ float parl=smoothstep(-14.,-42.,p.x)*smoothstep(-560.,-300.,p.y)*smoothstep(-60.,-190.,p.y);
+ col+=vec3(.55,.42,.24)*parl*streak*.55;
+ float bridge=smoothstep(90.,18.,abs(p.y+470.))*smoothstep(30.,0.,abs(p.x));
+ col+=vec3(.10,.30,.26)*bridge*streak*.5;
+ col=mix(col,skyCol,clamp(.16+fres*.75,0.,.92));
+ vec3 H=normalize(V+uSun);float spec=pow(max(dot(N,H),0.),240.)*1.5+pow(max(dot(N,H),0.),36.)*.28;
+ col+=vec3(1.,.9,.72)*spec;
+ float foam=smoothstep(.62,.86,noise(p*2.6+vec2(0.,-t*2.4)))*smoothstep(.18,.42,vCrest);
+ float bank=smoothstep(24.,31.,abs(p.x))*smoothstep(.45,.75,noise(p*1.9+vec2(t,-t*1.6)));
+ col=mix(col,vec3(.96,.99,1.),clamp(foam*.5+bank*.65,0.,.85));
+ float dist=length(uCam-vW);col=mix(col,vec3(.78,.86,.91),smoothstep(220.,920.,dist));
+ gl_FragColor=vec4(col,1.);}`}));
+water.rotation.x=-Math.PI/2;water.position.z=-420;scene.add(water);
+function waveH(x,z,t){return Math.sin(x*.16+t*1.35)*.16+Math.sin(z*.11-t*1.05)*.2+Math.sin((x+z)*.055+t*.6)*.26+Math.sin(z*.42-t*2.2)*.05;}
+/* ---------- shared materials / helpers ---------- */
+const M={
+ stone:new THREE.MeshStandardMaterial({map:facadeTex,roughness:.92}),
+ stonePlain:new THREE.MeshStandardMaterial({color:0xb59a72,roughness:.95}),
+ copper:new THREE.MeshStandardMaterial({color:0x2e7d6b,roughness:.55,metalness:.35}),
+ copperDark:new THREE.MeshStandardMaterial({color:0x1f5c4f,roughness:.6,metalness:.3}),
+ steel:new THREE.MeshStandardMaterial({color:0x51626b,roughness:.45,metalness:.75}),
+ steelDark:new THREE.MeshStandardMaterial({color:0x33424a,roughness:.5,metalness:.7}),
+ road:new THREE.MeshStandardMaterial({color:0x2c3134,roughness:.95}),
+ grass:new THREE.MeshStandardMaterial({color:0x3f7a3a,roughness:1}),
+ grassDark:new THREE.MeshStandardMaterial({color:0x2c5c30,roughness:1}),
+ rock:new THREE.MeshStandardMaterial({color:0x6d6a61,roughness:1,flatShading:true}),
+ trunk:new THREE.MeshStandardMaterial({color:0x5a4230,roughness:1}),
+ leaf:new THREE.MeshStandardMaterial({color:0x2f6b33,roughness:1,flatShading:true}),
+ leaf2:new THREE.MeshStandardMaterial({color:0x4c8a3d,roughness:1,flatShading:true}),
+ black:new THREE.MeshStandardMaterial({color:0x14181b,roughness:.55,metalness:.25}),
+ white:new THREE.MeshStandardMaterial({color:0xf5f7f8,roughness:.4}),
+ orange:new THREE.MeshStandardMaterial({color:0xff6a00,roughness:.5}),
+};
+function box(mat,w,h,d,x=0,y=0,z=0,parent=scene){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);
+ m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;parent.add(m);return m;}
+function cyl(mat,rt,rb,h,x=0,y=0,z=0,parent=scene,seg=14){const m=new THREE.Mesh(new THREE.CylinderGeometry(rt,rb,h,seg),mat);
+ m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;parent.add(m);return m;}
+function beam(mat,a,b,r,parent){const d=new THREE.Vector3().subVectors(b,a),len=d.length();
+ const m=new THREE.Mesh(new THREE.CylinderGeometry(r,r,len,8),mat);
+ m.position.copy(a).addScaledVector(d,.5);m.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),d.normalize());
+ m.castShadow=true;parent.add(m);return m;}
+const V3=(x,y,z)=>new THREE.Vector3(x,y,z);
+/* ---------- banks, cliff, trees ---------- */
+for(const side of[-1,1]){
+ const bank=box(M.grass,150,7,1500,side*105,1.4,-420);bank.rotation.z=-side*.045;
+ box(M.rock,16,9,1500,side*37,-1.2,-420);
+ box(new THREE.MeshStandardMaterial({color:0x8a7a5c,roughness:1}),7,1.2,1500,side*31.5,.15,-420);
+}
+/* Parliament cliff (left / south bank) */
+const cliff=box(M.rock,70,26,300,-82,9,-300);cliff.rotation.z=.1;
+box(M.grassDark,90,4,320,-88,23,-300);
+/* instanced trees along both banks */
+{
+ const N=260,trunkI=new THREE.InstancedMesh(new THREE.CylinderGeometry(.22,.34,2.6,6),M.trunk,N);
+ const leafI=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(2.3,1),M.leaf,N);
+ const leaf2I=new THREE.InstancedMesh(new THREE.ConeGeometry(1.9,5.2,8),M.leaf2,N);
+ const m4=new THREE.Matrix4(),q=new THREE.Quaternion(),s=new THREE.Vector3();let placed=0;
+ while(placed<N){const side=placed%2?1:-1;const x=side*(42+Math.random()*95);
+  const z=90-Math.random()*1150;if(side<0&&z<-150&&z>-470&&x>-125)continue; /* keep Parliament clear */
+  const sc=.8+Math.random()*1.5,y=4.6+Math.max(0,(Math.abs(x)-42))*.05;
+  q.setFromAxisAngle(V3(0,1,0),Math.random()*6.28);s.set(sc,sc,sc);
+  m4.compose(V3(x,y,z),q,s);trunkI.setMatrixAt(placed,m4);
+  m4.compose(V3(x,y+3.4*sc,z),q,s);(placed%3?leafI:leaf2I).setMatrixAt(placed,m4);
+  if(placed%3)leaf2I.setMatrixAt(placed,new THREE.Matrix4().makeScale(0,0,0));
+  else leafI.setMatrixAt(placed,new THREE.Matrix4().makeScale(0,0,0));placed++;}
+ trunkI.castShadow=leafI.castShadow=leaf2I.castShadow=true;scene.add(trunkI,leafI,leaf2I);
+}
+/* ---------- Parliament Hill: Centre Block + Peace Tower (procedural) ---------- */
+const parliament=new THREE.Group();parliament.position.set(-86,24,-300);parliament.rotation.y=.32;scene.add(parliament);
+function roofPrism(w,h,d,x,y,z,parent){const shape=new THREE.Shape();
+ shape.moveTo(-d/2,0);shape.lineTo(d/2,0);shape.lineTo(0,h);shape.closePath();
+ const geo=new THREE.ExtrudeGeometry(shape,{depth:w,bevelEnabled:false});geo.translate(0,0,-w/2);geo.rotateY(Math.PI/2);
+ const m=new THREE.Mesh(geo,M.copper);m.position.set(x,y,z);m.castShadow=true;parent.add(m);return m;}
+{
+ box(M.stone,128,26,30,0,13,0,parliament);                 /* Centre Block */
+ box(M.stonePlain,134,3,34,0,1.5,0,parliament);
+ roofPrism(130,13,34,0,26,0,parliament);
+ for(const sx of[-52,-26,26,52]){box(M.stone,13,34,26,sx,17,2,parliament);roofPrism(15,10,29,sx,34,2,parliament);}
+ /* Peace Tower */
+ box(M.stone,17,74,17,0,37,7,parliament);
+ box(M.stonePlain,20,4,20,0,74,7,parliament);
+ const clock=new THREE.Mesh(new THREE.CircleGeometry(5.4,32),new THREE.MeshStandardMaterial({map:clockTex,roughness:.6}));
+ clock.position.set(8.65,63,7);clock.rotation.y=Math.PI/2;parliament.add(clock);
+ const clock2=clock.clone();clock2.position.set(0,63,15.65);clock2.rotation.y=0;parliament.add(clock2);
+ box(M.stone,13,16,13,0,84,7,parliament);
+ const spire=cyl(M.copperDark,.15,8.6,30,0,107,7,parliament,4);spire.rotation.y=Math.PI/4;
+ cyl(M.copperDark,.06,.06,9,0,126,7,parliament,6);
+ const flag=box(new THREE.MeshStandardMaterial({color:0xd80621,side:THREE.DoubleSide}),5.4,2.7,.08,2.8,129,7,parliament);
+ flag.name='flag';
+ /* Library of Parliament silhouette behind */
+ const lib=cyl(M.stone,15,16,22,-38,11,-34,parliament,10);
+ const libRoof=cyl(M.copperDark,.3,16.5,15,-38,29,-34,parliament,10);
+ /* warm window glow strip */
+ const glow=new THREE.Mesh(new THREE.PlaneGeometry(120,20),new THREE.MeshBasicMaterial({color:0xffca7a,transparent:true,opacity:.10,depthWrite:false}));
+ glow.position.set(0,13,15.3);parliament.add(glow);
+}
+/* distant Gatineau hills + city hints (right bank) */
+for(let i=0;i<7;i++){const hill=new THREE.Mesh(new THREE.ConeGeometry(150+Math.random()*120,55+Math.random()*45,7),
+ new THREE.MeshStandardMaterial({color:0x5d7f6e,roughness:1,flatShading:true}));
+ hill.position.set(230+Math.random()*160,8,-150-i*150);scene.add(hill);}
+for(let i=0;i<16;i++){const h=16+Math.random()*38;
+ box(new THREE.MeshStandardMaterial({color:new THREE.Color().setHSL(.58,.14,.52+Math.random()*.2),roughness:.8}),
+ 16+Math.random()*14,h,16,120+Math.random()*70,h/2+4,-80-Math.random()*620);}
+/* ---------- one bridge: Alexandra-style steel truss ---------- */
+const bridge=new THREE.Group();bridge.position.z=-470;scene.add(bridge);
+{
+ box(M.road,190,1.6,13,0,17,0,bridge);
+ box(M.steelDark,190,1.1,.7,0,18.3,6.2,bridge);box(M.steelDark,190,1.1,.7,0,18.3,-6.2,bridge);
+ for(const px of[-58,0,58]){box(M.rock,9,19,15,px,7.5,0,bridge);box(M.rock,12,3,18,px,16,0,bridge);}
+ for(const sz of[-6.4,6.4]){
+  beam(M.steel,V3(-92,18,sz),V3(92,18,sz),.55,bridge);
+  const topY=x=>30-Math.pow(Math.abs(x)/92,2)*9;
+  let prev=null;
+  for(let x=-92;x<=92;x+=11.5){const p=V3(x,topY(x),sz);
+   if(prev)beam(M.steel,prev,p,.5,bridge);
+   beam(M.steel,V3(x,18,sz),p,.34,bridge);
+   if(prev)beam(M.steel,V3(x-11.5,18,sz),p,.26,bridge);
+   prev=p;}
+ }
+ for(let x=-80;x<=80;x+=20){beam(M.steel,V3(x,topY2(x),-6.4),V3(x,topY2(x),6.4),.3,bridge);
+  cyl(M.steelDark,.09,.09,5,x,20.5,5.6,bridge,6);
+  const lamp=new THREE.Mesh(new THREE.SphereGeometry(.42,10,8),new THREE.MeshBasicMaterial({color:0xffe2a8}));
+  lamp.position.set(x,23.2,5.6);bridge.add(lamp);}
+ function topY2(x){return 30-Math.pow(Math.abs(x)/92,2)*9;}
+}
+/* course buoys */
+const buoys=[];
+for(let i=0;i<11;i++){for(const sx of[-17,17]){const b=new THREE.Group();
+ const body=cyl(M.orange,.25,1.05,1.7,0,.55,0,b,12);cyl(M.white,1.0,1.02,.4,0,.55,0,b,12);
+ b.position.set(sx,0,-60-i*72);scene.add(b);buoys.push(b);}}
+/* finish gantry buoys + banner */
+const FINISH_Z=-800;
+for(const sx of[-17,17])cyl(M.orange,.5,.9,7,sx,3,FINISH_Z,scene,12);
+{
+ const bannerTex=canvasTex(1024,96,(g,w,h)=>{for(let y=0;y<4;y++)for(let x=0;x<32;x++){
+  g.fillStyle=(x+y)%2?'#111':'#fff';g.fillRect(x*32,y*24,32,24);}
+  g.fillStyle='rgba(0,0,0,.55)';g.fillRect(262,14,500,68);g.font='italic 900 52px system-ui';
+  g.fillStyle='#fff';g.textAlign='center';g.fillText('OTTAWA FINISH',512,64);});
+ const banner=new THREE.Mesh(new THREE.PlaneGeometry(34,3.2),new THREE.MeshStandardMaterial({map:bannerTex,side:THREE.DoubleSide}));
+ banner.position.set(0,7.6,FINISH_Z);scene.add(banner);
+}
+/* ---------- jet ski + rider (procedural; red AquaX hero, teal rival) ---------- */
+function makeJetSki(bodyColor,suitColor,helmetColor){
+ const g=new THREE.Group();
+ const paint=new THREE.MeshPhysicalMaterial({color:bodyColor,roughness:.22,metalness:.1,clearcoat:.9,clearcoatRoughness:.25});
+ const suit=new THREE.MeshStandardMaterial({color:suitColor,roughness:.75});
+ const skin=new THREE.MeshStandardMaterial({color:0xc98d64,roughness:.7});
+ /* hull: shaped from a stretched, tapered sphere + deck */
+ const hull=new THREE.Mesh(new THREE.SphereGeometry(1,28,18),paint);
+ hull.scale.set(.78,.42,1.95);hull.position.y=.28;hull.castShadow=true;g.add(hull);
+ const hullLow=new THREE.Mesh(new THREE.SphereGeometry(1,24,14),M.black);
+ hullLow.scale.set(.7,.34,1.8);hullLow.position.y=.1;g.add(hullLow);
+ const nose=new THREE.Mesh(new THREE.ConeGeometry(.62,1.25,20),paint);
+ nose.rotation.x=-Math.PI/2.25;nose.scale.y=1;nose.position.set(0,.42,-1.95);nose.castShadow=true;g.add(nose);
+ const deck=box(paint,1.05,.3,1.7,0,.62,-.55,g);deck.rotation.x=.1;
+ const cowl=box(M.black,.78,.34,.95,0,.82,-1.05,g);cowl.rotation.x=.38;
+ const screen=new THREE.Mesh(new THREE.PlaneGeometry(.66,.5),
+  new THREE.MeshPhysicalMaterial({color:0x9fd4e8,transparent:true,opacity:.4,roughness:.08,metalness:.1,side:THREE.DoubleSide}));
+ screen.position.set(0,1.08,-1.28);screen.rotation.x=-.5;g.add(screen);
+ const seat=box(M.black,.72,.3,1.85,0,.78,.62,g);seat.rotation.x=-.06;
+ box(M.black,.8,.16,.7,0,.6,1.72,g); /* rear deck / swim step */
+ for(const sx of[-1,1]){const rail=box(M.black,.1,.14,2.5,sx*.72,.42,.1,g);rail.rotation.x=.03;
+  const decal=new THREE.Mesh(new THREE.PlaneGeometry(1.7,.42),
+   new THREE.MeshBasicMaterial({map:decalTex,transparent:true}));
+  decal.position.set(sx*.8,.48,-.5);decal.rotation.y=sx*Math.PI/2;g.add(decal);}
+ /* steering column + handlebar */
+ beam(M.black,V3(0,.85,-.95),V3(0,1.28,-.72),.09,g);
+ beam(M.black,V3(-.42,1.32,-.68),V3(.42,1.32,-.68),.055,g);
+ for(const sx of[-1,1])beam(M.black,V3(sx*.42,1.32,-.68),V3(sx*.52,1.3,-.5),.07,g);
+ /* rider */
+ const rider=new THREE.Group();rider.position.set(0,.92,.45);g.add(rider);
+ const hips=new THREE.Mesh(new THREE.SphereGeometry(.34,16,12),suit);hips.scale.set(1,.8,1.1);rider.add(hips);
+ const torso=new THREE.Mesh(new THREE.CapsuleGeometry(.31,.55,6,14),suit);
+ torso.position.set(0,.52,-.16);torso.rotation.x=.5;torso.castShadow=true;rider.add(torso);
+ const vest=box(new THREE.MeshStandardMaterial({color:bodyColor,roughness:.6}),.56,.62,.2,0,.55,-.34,rider);
+ vest.rotation.x=.5;
+ const stripe=box(M.white,.57,.1,.21,0,.62,-.37,rider);stripe.rotation.x=.5;
+ const helmet=new THREE.Mesh(new THREE.SphereGeometry(.3,22,16),
+  new THREE.MeshPhysicalMaterial({color:helmetColor,roughness:.18,clearcoat:1}));
+ helmet.position.set(0,1.12,-.42);helmet.castShadow=true;rider.add(helmet);
+ const visor=new THREE.Mesh(new THREE.SphereGeometry(.285,22,12,Math.PI*1.12,Math.PI*.76,Math.PI*.3,Math.PI*.34),
+  new THREE.MeshPhysicalMaterial({color:0x10161c,roughness:.05,metalness:.4,clearcoat:1}));
+ visor.position.copy(helmet.position);rider.add(visor);
+ const hStripe=box(M.white,.13,.05,.56,0,1.4,-.42,rider);
+ for(const sx of[-1,1]){
+  beam(suit,V3(sx*.3,.82,-.3),V3(sx*.48,.5,-.78),.115,rider);          /* upper arm */
+  beam(skin,V3(sx*.48,.5,-.78),V3(sx*.46,.38,-1.12),.09,rider);        /* forearm to grip */
+  beam(suit,V3(sx*.2,-.05,.05),V3(sx*.52,-.28,-.5),.16,rider);         /* thigh */
+  beam(suit,V3(sx*.52,-.28,-.5),V3(sx*.5,-.62,-.08),.125,rider);       /* shin */
+  box(M.black,.17,.12,.42,sx*.5,-.66,-.2,rider);                      /* boot */
+ }
+ g.traverse(o=>{if(o.isMesh)o.castShadow=true;});
+ g.userData.rider=rider;
+ return g;
+}
+const playerMesh=makeJetSki(0xd90416,0x18222e,0xd90416);scene.add(playerMesh);
+const rivalMesh=makeJetSki(0x0e7c86,0x243b2e,0xf2f2f2);scene.add(rivalMesh);
+/* ---------- spray + foam wake particles ---------- */
+function makeParticles(count,size,opacity){
+ const geo=new THREE.BufferGeometry();
+ const pos=new Float32Array(count*3),vel=new Float32Array(count*3),life=new Float32Array(count);
+ geo.setAttribute('position',new THREE.BufferAttribute(pos,3));
+ const mat=new THREE.PointsMaterial({size,map:foamTex,transparent:true,opacity,depthWrite:false,color:0xffffff,sizeAttenuation:true});
+ const pts=new THREE.Points(geo,mat);pts.frustumCulled=false;scene.add(pts);
+ return{pos,vel,life,geo,count,head:0};
+}
+const spray=makeParticles(1100,.34,.85);
+const foam=makeParticles(900,1.5,.5);
+function emit(P,x,y,z,vx,vy,vz,life){const i=P.head;P.head=(P.head+1)%P.count;
+ P.pos.set([x,y,z],i*3);P.vel.set([vx,vy,vz],i*3);P.life[i]=life;}
+function stepParticles(P,dt,gravity,drag,floorY){
+ for(let i=0;i<P.count;i++){if(P.life[i]<=0){P.pos[i*3+1]=-50;continue;}
+  P.life[i]-=dt;const j=i*3;
+  P.vel[j+1]-=gravity*dt;
+  P.vel[j]*=drag;P.vel[j+2]*=drag;
+  P.pos[j]+=P.vel[j]*dt;P.pos[j+1]+=P.vel[j+1]*dt;P.pos[j+2]+=P.vel[j+2]*dt;
+  if(P.pos[j+1]<floorY)P.pos[j+1]=floorY;}
+ P.geo.attributes.position.needsUpdate=true;
+}
+/* ---------- game state / controls ---------- */
+const keys={};let started=false,finished=false,camMode=0;
+const P={x:-6,z:0,speed:0,steer:0,nitro:100,lean:0};
+const R={x:7,z:-14,speed:0,phase:Math.random()*6};
+const touch={left:false,right:false,nitro:false};
+addEventListener('keydown',e=>{keys[e.code]=true;
+ if(['ArrowUp','ArrowDown','Space'].includes(e.code))e.preventDefault();
+ if(e.code==='KeyC')camMode=(camMode+1)%3;
+ if(e.code==='KeyR')restart();});
+addEventListener('keyup',e=>keys[e.code]=false);
+function bindTouch(id,prop){const el=document.getElementById(id);
+ const on=e=>{e.preventDefault();touch[prop]=true;},off=e=>{e.preventDefault();touch[prop]=false;};
+ el.addEventListener('pointerdown',on);el.addEventListener('pointerup',off);
+ el.addEventListener('pointerleave',off);el.addEventListener('pointercancel',off);}
+bindTouch('btnL','left');bindTouch('btnR','right');bindTouch('btnN','nitro');
+const $=id=>document.getElementById(id);
+function restart(){P.x=-6;P.z=0;P.speed=0;P.nitro=100;R.x=7;R.z=-14;R.speed=0;finished=false;$('msg').textContent='';}
+$('play').addEventListener('click',()=>{started=true;$('start').style.display='none';restart();
+ $('msg').textContent='GO!';setTimeout(()=>{if(!finished)$('msg').textContent='';},1400);});
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();
+ renderer.setSize(innerWidth,innerHeight);});
+const camPos=V3(0,4,14),camLook=V3(0,1.5,-10);
+let last=performance.now(),fpsAcc=0,fpsN=0,fpsTimer=0,slowTimer=0,elapsed=0;
+const loadMs=Math.round(performance.now()-t0);
+console.info('[AquaX prototype] scene built in '+loadMs+' ms; procedural assets only');
+function animate(now){
+ requestAnimationFrame(animate);
+ const dt=Math.min(.05,(now-last)/1000);last=now;elapsed+=dt;
+ const t=elapsed;waterUniforms.uTime.value=t;
+ /* FPS + adaptive quality */
+ fpsAcc+=1/Math.max(dt,1e-4);fpsN++;fpsTimer+=dt;
+ if(fpsTimer>=.5){const fps=Math.round(fpsAcc/fpsN);$('fps').textContent='FPS '+fps+' · load '+loadMs+' ms';
+  if(started&&fps<42&&pixelRatio>1){slowTimer+=fpsTimer;
+   if(slowTimer>2){pixelRatio=Math.max(1,pixelRatio-.35);renderer.setPixelRatio(pixelRatio);slowTimer=0;}}
+  fpsAcc=0;fpsN=0;fpsTimer=0;}
+ /* input */
+ const throttle=started&&!finished&&(keys.KeyW||keys.ArrowUp||touch.left||touch.right||touch.nitro||true);
+ const wantNitro=started&&(keys.ShiftLeft||keys.ShiftRight||keys.Space||touch.nitro);
+ const braking=keys.KeyS||keys.ArrowDown;
+ const steerIn=((keys.KeyA||keys.ArrowLeft||touch.left)?-1:0)+((keys.KeyD||keys.ArrowRight||touch.right)?1:0);
+ const usingNitro=wantNitro&&P.nitro>0&&P.speed>4;
+ if(started&&!finished){
+  const top=usingNitro?46:33;
+  if(throttle)P.speed+=(usingNitro?17:11.5)*dt*(1-P.speed/(top*1.25));
+  if(braking)P.speed-=20*dt;
+  P.speed-=P.speed*.16*dt;
+  P.speed=THREE.MathUtils.clamp(P.speed,0,48);
+  if(usingNitro)P.nitro=Math.max(0,P.nitro-30*dt);
+  else P.nitro=Math.min(100,P.nitro+5.5*dt);
+  P.steer=THREE.MathUtils.lerp(P.steer,steerIn,1-Math.exp(-7*dt));
+  P.x+=P.steer*(4+P.speed*.34)*dt;
+  P.x=THREE.MathUtils.clamp(P.x,-24,24);
+  P.z-=P.speed*dt;
+  /* rival AI: sine lane + mild rubber-banding */
+  R.phase+=dt*.55;
+  const gap=R.z-P.z; /* negative = rival ahead */
+  const rivalTop=THREE.MathUtils.clamp(30.5+gap*.02,26,36);
+  R.speed=THREE.MathUtils.lerp(R.speed,rivalTop,1-Math.exp(-.5*dt));
+  R.z-=R.speed*dt;
+  R.x=THREE.MathUtils.lerp(R.x,Math.sin(R.phase)*11,1-Math.exp(-1.4*dt));
+  if(P.z<=FINISH_Z&&!finished){finished=true;
+   $('msg').textContent=P.z<=R.z?'🏆 YOU WIN THE OTTAWA SEGMENT!':'RIVAL TAKES IT — PRESS R';}
+ }
+ /* place craft on waves */
+ function place(mesh,x,z,steer,speed,phase){
+  const h=waveH(x,z,t);
+  mesh.position.set(x,.12+h*.55,z);
+  mesh.rotation.set(Math.sin(t*2.1+phase)*.028-speed*.0016,-steer*.22,-steer*.5+Math.sin(t*1.7+phase)*.03);
+  mesh.userData.rider.rotation.z=-steer*.34;
+  mesh.userData.rider.position.y=.92+Math.sin(t*3.2+phase)*.035;
+ }
+ place(playerMesh,P.x,P.z,P.steer,P.speed,0);
+ place(rivalMesh,R.x,R.z,Math.cos(R.phase)*.5,R.speed,2.4);
+ /* spray + foam from both craft */
+ function wake(x,z,speed,steer){
+  if(speed<3)return;
+  const n=Math.min(9,Math.round(speed*.28));
+  for(let i=0;i<n;i++){const side=Math.random()<.5?-1:1;
+   emit(spray,x+side*.55,.35,z+1.7,side*(1.5+Math.random()*3.2)-steer*2,
+    2.2+Math.random()*3.4+speed*.06,speed*.42+Math.random()*4,.55+Math.random()*.5);}
+  emit(spray,x,.5,z+2,(Math.random()-.5)*1.6,3.4+speed*.09,speed*.55,.7);
+  for(let i=0;i<3;i++)emit(foam,x+(Math.random()-.5)*1.7,.09,z+2.1+Math.random()*2,
+   (Math.random()-.5)*.8,0,speed*.12,1.5+Math.random());
+ }
+ if(started){wake(P.x,P.z,P.speed,P.steer);wake(R.x,R.z,R.speed,Math.cos(R.phase)*.5);}
+ stepParticles(spray,dt,9.5,.985,.06);
+ stepParticles(foam,dt,0,.995,.07);
+ for(const b of buoys){b.position.y=waveH(b.position.x,b.position.z,t)*.7;b.rotation.x=Math.sin(t*1.6+b.position.z)*.09;}
+ const flag=parliament.getObjectByName('flag');if(flag)flag.rotation.y=Math.sin(t*3.1)*.22;
+ /* cinematic camera: lag, low chase, FOV kick + shake on nitro */
+ const speedK=P.speed/48;
+ let desired,look;
+ if(!started){const a=t*.14;desired=V3(P.x+Math.sin(a)*13,3.6,P.z+Math.cos(a)*13);look=V3(P.x,1.3,P.z-2);}
+ else if(camMode===1){desired=V3(P.x*.82,2.0,P.z+8.2);look=V3(P.x,1.15,P.z-16);}
+ else if(camMode===2){desired=V3(P.x+11,3.4,P.z+2.5);look=V3(P.x,1.1,P.z-9);}
+ else{desired=V3(P.x*.78-P.steer*1.6,3.5+speedK*.7,P.z+11.5+speedK*2.6);look=V3(P.x+P.steer*3,1.35,P.z-18);}
+ camPos.lerp(desired,1-Math.exp(-(started?4.2:1.6)*dt));
+ camLook.lerp(look,1-Math.exp(-6*dt));
+ camera.position.copy(camPos);
+ if(usingNitro){camera.position.x+=(Math.random()-.5)*.07;camera.position.y+=(Math.random()-.5)*.07;}
+ camera.lookAt(camLook);
+ camera.rotation.z+=-P.steer*.045;
+ const targetFov=62+speedK*9+(usingNitro?7:0);
+ if(Math.abs(camera.fov-targetFov)>.05){camera.fov=THREE.MathUtils.lerp(camera.fov,targetFov,1-Math.exp(-4*dt));camera.updateProjectionMatrix();}
+ /* sun + water follow the action (keeps shadows/reflections local) */
+ sun.position.set(P.x+SUN.x*220,SUN.y*220,P.z+SUN.z*220);
+ sun.target.position.set(P.x,0,P.z-30);
+ water.position.z=P.z-420;
+ sky.position.set(P.x,0,P.z);
+ /* HUD */
+ $('kmh').textContent=Math.round(P.speed*3.6);
+ $('nitroFill').style.width=P.nitro+'%';
+ $('nitroPct').textContent=Math.round(P.nitro)+'%'+(usingNitro?' 🔥':'');
+ $('pos').textContent='POS '+(P.z<=R.z?'1':'2')+'/2';
+ $('dist').textContent=Math.max(0,Math.round(-P.z))+' m / 800 m';
+ $('speedlines').style.opacity=usingNitro?.85:Math.max(0,(speedK-.72))*1.4;
+ renderer.render(scene,camera);
+}
+requestAnimationFrame(animate);
+</script>
+</body>
+</html>
