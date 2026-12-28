@@ -185,3 +185,13 @@ function start(A) {
   const render = A.renderer.render.bind(A.renderer);
   A.renderer.render = (s, c) => { try { update(performance.now()); } catch (e) { console.error('raceWorld', e); } render(s, c); };
 }
+// HUD safe-area polish + deep river colour (no pale whiteout water).
+const polish = document.createElement('style');
+polish.textContent = '#touchUI button{width:62px !important;height:62px !important;min-height:62px !important;max-height:62px !important;flex:0 0 auto !important}'
+  + '#touchUI{align-items:flex-end !important;padding-bottom:calc(env(safe-area-inset-bottom,0px) + 14px) !important}'
+  + '#autoBtn{top:calc(env(safe-area-inset-top,0px) + 62px) !important}'
+  + '#speed-pill{bottom:calc(env(safe-area-inset-bottom,0px) + 212px) !important}'
+  + '#toast{top:calc(env(safe-area-inset-top,0px) + 112px) !important}'
+  + '#race-bar{max-width:96vw;flex-wrap:wrap;justify-content:center}';
+document.head.appendChild(polish);
+setInterval(() => { const A = window.__aquax; if (!A || !A.scene) return; A.scene.traverse(o => { if (o.isMesh && o.geometry && o.geometry.parameters && o.geometry.parameters.width > 60 && o.material && o.material.color) { o.material.color.set(0x147d9c); if ('roughness' in o.material) o.material.roughness = 0.35; } }); }, 4000);
