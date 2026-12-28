@@ -57,3 +57,25 @@ requestAnimationFrame(tick);
 
 setTimeout(()=>{const n=document.getElementById('asset-fallback-notice');if(n)n.style.display='none';},6000);
 
+
+// Auto-steer through the game's own heading so raceWorld cannot erase the assist.
+let userUntil=0;
+addEventListener('keydown',e=>{if(e.isTrusted)userUntil=Date.now()+2000;},true);
+addEventListener('pointerdown',e=>{if(e.isTrusted&&e.target&&e.target.id!=='play-btn')userUntil=Date.now()+1200;},true);
+function key(code,down){dispatchEvent(new KeyboardEvent(down?'keydown':'keyup',{code,key:code,bubbles:true}));}
+setInterval(()=>{
+ const A=window.__aquax;if(!A||!A.rig||finished||Date.now()<userUntil)return;
+ const st=(A.getState&&A.getState())||{};if(Math.abs(st.speed||0)<2)return;
+ const t=CPS[cp],dx=t[0]-A.rig.position.x,dz=t[1]-A.rig.position.z;
+ let rel=Math.atan2(dx,dz)-A.rig.rotation.y;
+ while(rel>Math.PI)rel-=Math.PI*2;while(rel<-Math.PI)rel+=Math.PI*2;
+ if(rel>.16){key('ArrowLeft',false);key('ArrowRight',true);}
+ else if(rel<-.16){key('ArrowRight',false);key('ArrowLeft',true);}
+ else{key('ArrowRight',false);key('ArrowLeft',false);}
+},50);
+// De-duplicate HUD: hide ultra rank/title panels that clash with race HUD.
+setInterval(()=>{document.querySelectorAll('div').forEach(el=>{const s=(el.textContent||'').trim();
+ if(el.children.length<=3&&(/^RANK\s/.test(s)||s==='AquaX'))el.style.display='none';});},1000);
+// Deeper Ottawa River water so the white wake reads against it.
+setInterval(()=>{const A=window.__aquax;if(!A||!A.scene)return;
+ A.scene.traverse(o=>{if(o.isMesh&&o.geometry&&o.geometry.type==='PlaneGeometry'&&o!==wake&&o.material&&o.material.color&&o.position.y<1)o.material.color.set(0x17779e);});},1000);
