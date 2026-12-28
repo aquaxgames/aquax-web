@@ -9,7 +9,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "three": "latest"
+    "three": "0.188.0"
   },
   "devDependencies": {
     "vite": "^6.0.0"

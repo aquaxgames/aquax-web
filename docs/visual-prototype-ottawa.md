@@ -38,7 +38,7 @@ So the prototype uses its own new procedural rider (above) as a **stand-in insid
 | Parliament, bridge, jet skis, riders, trees, banks, buoys | Procedural Three.js geometry authored in `prototype-ottawa.html` | Original work in this repo | $0 |
 | Facade, clock, AQUAX decal, foam sprite, finish banner | Canvas textures generated at runtime in the same file | Original work in this repo | $0 |
 | Water, sky | Custom GLSL shaders in the same file | Original work in this repo | $0 |
-| Three.js 0.160.0 (pinned) | jsDelivr CDN (`cdn.jsdelivr.net/npm/three@0.160.0`) | MIT | $0 |
+| Three.js 0.188.0 (pinned) | jsDelivr CDN (`cdn.jsdelivr.net/npm/three@0.188.0`) | MIT | $0 |
 | Fonts | System font stack only | — | $0 |
 
 **Deliberately not reused:** existing `public/models/` and `public/env/ivy-beach.hdr` — their source/licence is not documented in the repo, so the prototype does not depend on them. No models, photos, HDRIs or paid assets were added.
