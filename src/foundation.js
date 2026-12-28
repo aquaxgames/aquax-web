@@ -78,3 +78,7 @@ function tick(now){
   spray.geometry.attributes.position.needsUpdate=true;}
 }
 requestAnimationFrame(tick);
+
+const fixStyle=document.createElement('style');fixStyle.textContent='#aqCenter{display:none!important}#aqRight{top:64px!important}#aqFps{bottom:112px!important}@media(max-width:900px){#aqRight{top:52px!important}#aqLeft{top:52px!important}}';document.head.appendChild(fixStyle);
+let perfStep=0,lowSeconds=0;
+setInterval(()=>{const A=window.__aquax;if(!A||!A.renderer)return;const fps=fpsEl?parseInt(fpsEl.textContent.replace(/[^0-9]/g,''),10):60;if(fps>=24){lowSeconds=0;return}if(++lowSeconds<2||perfStep>=3)return;lowSeconds=0;perfStep++;const r=A.renderer;if(perfStep===1){r.setPixelRatio(Math.min(devicePixelRatio||1,1));r.setSize(innerWidth,innerHeight)}if(perfStep===2){r.setPixelRatio(.7);r.setSize(innerWidth,innerHeight);if(r.shadowMap)r.shadowMap.enabled=false;if(A.scene)A.scene.traverse(o=>{o.castShadow=false;if(o.material)o.material.needsUpdate=true})}if(perfStep===3){r.setPixelRatio(.55);r.setSize(innerWidth,innerHeight)}},1000);
