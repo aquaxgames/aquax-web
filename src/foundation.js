@@ -60,6 +60,15 @@ setTimeout(()=>{const n=document.getElementById('asset-fallback-notice');if(n)n.
 
 // Auto-steer through the game's own heading so raceWorld cannot erase the assist.
 let userUntil=0;
+
+// Sync with raceWorld: 9 checkpoints, 3 laps.
+CPS.length=0;CPS.push([-24,42],[-52,12],[-52,-48],[-24,-112],[24,-132],[54,-82],[52,-14],[22,34],[0,4]);
+setInterval(()=>{
+ if(finished&&lap<=3){finished=false;const c=document.getElementById('finish-card');if(c)c.style.display='none';}
+ if(arrow)arrow.textContent=arrow.textContent.replace('LAP '+Math.min(lap,2)+'/2','LAP '+Math.min(lap,3)+'/3');
+ if(wake){wake.material.opacity=Math.min(wake.material.opacity,.28);wake.scale.x=Math.min(wake.scale.x,1.1);}
+ const A=window.__aquax;if(A&&A.scene)A.scene.traverse(o=>{if(o.isMesh&&o.geometry&&o.geometry.type==='PlaneGeometry'&&o.geometry.parameters&&o.geometry.parameters.width>300&&o.material&&o.material.color){o.material.color.set(0x0f6f96);o.material.roughness=.55;}});
+},400);
 addEventListener('keydown',e=>{if(e.isTrusted)userUntil=Date.now()+2000;},true);
 addEventListener('pointerdown',e=>{if(e.isTrusted&&e.target&&e.target.id!=='play-btn')userUntil=Date.now()+1200;},true);
 function key(code,down){dispatchEvent(new KeyboardEvent(down?'keydown':'keyup',{code,key:code,bubbles:true}));}
