@@ -319,3 +319,4 @@ setInterval(() => {
   setTimeout(reassertUltra, 0);
   setTimeout(reassertUltra, 600);
 }
+import './raceWorld.js';
