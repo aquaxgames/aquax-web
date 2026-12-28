@@ -144,7 +144,6 @@ function buildArchitecture(scene) {
   }
   decks.castShadow = decks.receiveShadow = true;
   arches.castShadow = true;
-  // Volumetric-style light cones under every second pillar cap.
   const coneMat = new THREE.MeshBasicMaterial({
     color: 0x66eaff, transparent: true, opacity: 0.055, depthWrite: false,
     blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false,
@@ -161,7 +160,6 @@ function buildArchitecture(scene) {
   cones.count = n;
   cones.renderOrder = 5;
   group.add(pillars, caps, strips, decks, rails, arches, cones);
-  // LOD landmark towers: detailed near, single silhouette far.
   const lods = [];
   for (let i = 0; i < 6; i++) {
     const lod = new THREE.LOD();
@@ -235,7 +233,6 @@ function buildSplash(scene) {
     }
     mesh.instanceMatrix.needsUpdate = true;
   }
-  // Expanding shockwave rings for landings.
   const rings = [];
   for (let i = 0; i < 6; i++) {
     const ring = new THREE.Mesh(
@@ -275,7 +272,7 @@ function buildAudio() {
     let last = 0;
     for (let i = 0; i < data.length; i++) {
       const white = Math.random() * 2 - 1;
-      last = (last + 0.02 * white) / 1.02; // pinkish water body
+      last = (last + 0.02 * white) / 1.02;
       data[i] = last * 3.2 + white * 0.25;
     }
     return buf;
@@ -395,11 +392,16 @@ function buildAudio() {
 }
 export function installUltra(ctx) {
   const { renderer, scene, camera, water, sun, playerRig, gates, asset, reportMissingAsset } = ctx;
-  const getState = () => (window.__aquax && window.__aquax.state) || {};
+  if (window.__aquax && window.__aquax.ultra) return window.__aquax.ultra;
+  const getState = () => {
+    const aq = window.__aquax || {};
+    try { if (typeof aq.getState === 'function') return aq.getState() || {}; } catch (e) { /* fall through */ }
+    return aq.state || {};
+  };
   let mode = 'ultra';
   try {
     const stored = localStorage.getItem(STORE_KEY);
-    if (stored && QUALITY_PRESETS[stored]) mode = stored; // ULTRA is the default preset
+    if (stored && QUALITY_PRESETS[stored]) mode = stored;
   } catch (e) { /* storage unavailable: stay on ULTRA */ }
 
   renderer.shadowMap.enabled = true;
@@ -408,28 +410,24 @@ export function installUltra(ctx) {
   renderer.toneMappingExposure = 1.12;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
 
-  // PMREM HDR environment through the existing BASE_URL-aware asset() helper,
-  // with the same graceful fallback chain as the rest of the game.
+  // PMREM HDR environment through the existing BASE_URL-aware asset() helper.
+  // The PMREM texture is for reflections only; the game's sky stays as background.
   (async () => {
     const pmrem = new THREE.PMREMGenerator(renderer);
-    pmrem.compileEquirectangularShader();
     try {
       const hdr = await new RGBELoader().loadAsync(asset('assets/sky.hdr'));
       hdr.mapping = THREE.EquirectangularReflectionMapping;
-      const env = pmrem.fromEquirectangular(hdr).texture;
-      scene.environment = env;
-      if (!scene.background) scene.background = env;
+      scene.environment = pmrem.fromEquirectangular(hdr).texture;
       hdr.dispose();
     } catch (err) {
-      if (reportMissingAsset) reportMissingAsset('assets/sky.hdr', err);
+      if (reportMissingAsset) reportMissingAsset('assets/sky.hdr', 'procedural environment');
       try { scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture; }
       catch (e) { /* keep the scene's existing lighting */ }
     } finally { pmrem.dispose(); }
   })();
 
-  // Dense Gerstner water (original geometry/material kept for Balanced).
   const originalWater = { geometry: water.geometry, material: water.material };
-  const denseGeometry = new THREE.PlaneGeometry(900, 900, 256, 256);
+  const denseGeometry = new THREE.PlaneGeometry(320, 320, 224, 224);
   const denseMaterial = makeWaterMaterial();
   water.receiveShadow = true;
 
@@ -437,7 +435,6 @@ export function installUltra(ctx) {
   const splash = buildSplash(scene);
   const audio = buildAudio();
 
-  // Gates and nitro hardware glow harder so Bloom has something to catch.
   const boostEmissive = (root, intensity) => {
     if (!root) return;
     root.traverse((obj) => {
@@ -450,12 +447,8 @@ export function installUltra(ctx) {
   boostEmissive(ctx.jetGroup, 2.0);
 
   // EffectComposer: Render -> Bloom -> light Afterimage (nitro) -> Output.
-  const size = renderer.getDrawingBufferSize(new THREE.Vector2());
-  const rt = new THREE.WebGLRenderTarget(size.x, size.y, {
-    type: THREE.HalfFloatType,
-    samples: (window.devicePixelRatio || 1) > 1.5 ? 2 : 4,
-  });
-  const composer = new EffectComposer(renderer, rt);
+  // Default render target (HalfFloat in current three) for widest support.
+  const composer = new EffectComposer(renderer);
   composer.addPass(new RenderPass(scene, camera));
   const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.55, 0.55, 0.72);
   composer.addPass(bloom);
@@ -463,9 +456,8 @@ export function installUltra(ctx) {
   afterimage.enabled = false;
   composer.addPass(afterimage);
   composer.addPass(new OutputPass());
+  let composerBroken = false;
 
-  // HUD: ULTRA option in the existing selector, Balanced emergency button,
-  // jump and mute buttons. Existing pause/restart/quality controls stay put.
   const qualitySel = document.getElementById('qualitySel');
   if (qualitySel && !qualitySel.querySelector('option[value="ultra"]')) {
     const opt = document.createElement('option');
@@ -487,11 +479,11 @@ export function installUltra(ctx) {
   }
   const jumpBtn = styleBtn(document.createElement('button'));
   jumpBtn.id = 'jumpBtn'; jumpBtn.textContent = '⤒ JUMP (J)';
-  jumpBtn.style.cssText += ';position:fixed;right:16px;bottom:96px;z-index:30;padding:14px 18px';
+  jumpBtn.style.cssText += ';position:fixed;right:16px;bottom:330px;z-index:30;padding:14px 18px';
   document.body.appendChild(jumpBtn);
   const muteBtn = styleBtn(document.createElement('button'));
   muteBtn.id = 'muteBtn'; muteBtn.textContent = '🔊';
-  muteBtn.style.cssText += ';position:fixed;top:112px;right:14px;z-index:30';
+  muteBtn.style.cssText += ';position:fixed;top:112px;left:14px;z-index:30';
   document.body.appendChild(muteBtn);
   const toast = document.createElement('div');
   toast.style.cssText = 'position:fixed;left:50%;bottom:150px;transform:translateX(-50%);z-index:31;' +
@@ -537,11 +529,10 @@ export function installUltra(ctx) {
   if (qualitySel) qualitySel.addEventListener('change', () => applyQuality(qualitySel.value));
   balancedBtn.addEventListener('click', () => applyQuality(mode === 'balanced' ? 'ultra' : 'balanced'));
   muteBtn.addEventListener('click', () => { audio.ensure(); muteBtn.textContent = audio.toggleMute() ? '🔇' : '🔊'; });
-  // Jump (J / button; Space stays nitro) with landing splash, shockwave,
-  // spray, camera shake and an FOV dip.
   const jump = { y: 0, vy: 0, airborne: false };
-  let shake = 0, fovDip = 0, sprayAcc = 0;
+  let shake = 0, fovDip = 0, sprayAcc = 0, gatePulse = 0;
   const forward = new THREE.Vector3();
+  const tmpV = new THREE.Vector3();
   function tryJump() {
     audio.ensure();
     if (jump.airborne || document.hidden) return;
@@ -558,8 +549,7 @@ export function installUltra(ctx) {
   addEventListener('pointerdown', () => audio.ensure(), { passive: true });
 
   function onLanding(impactSpeed) {
-    const state = getState();
-    const speed = Math.abs(state.speed || 0);
+    const speed = Math.abs(getState().speed || 0);
     const intensity = clamp(impactSpeed / 13 + speed / 90, 0.35, 1.6);
     const count = Math.round((150 + intensity * 190) * QUALITY_PRESETS[mode].splash);
     playerRig.getWorldDirection(forward);
@@ -570,7 +560,9 @@ export function installUltra(ctx) {
     audio.impact(playerRig.position, intensity);
   }
 
-  let lastGateCount = null;
+  const gateZs = [];
+  if (gates) gates.traverse((o) => { if (o.isMesh && o.geometry && o.geometry.type === 'TorusGeometry') gateZs.push(o.position.z); });
+  let prevZ = playerRig.position.z;
   let fpsEma = 60, slowTime = 0, elapsed = 0, warnedSlow = false;
   function frame(dt) {
     elapsed += dt;
@@ -578,8 +570,6 @@ export function installUltra(ctx) {
     const state = getState();
     const speed = Math.abs(state.speed || 0);
     const nitro = clamp(state.nitroAmount || 0, 0, 1);
-    // Jump physics; the offset is applied around the render and restored,
-    // so the game's own rig/bob/gate logic is untouched.
     if (jump.airborne) {
       jump.vy -= 22 * dt;
       jump.y += jump.vy * dt;
@@ -589,7 +579,6 @@ export function installUltra(ctx) {
         onLanding(impactSpeed);
       }
     }
-    // Continuous bow spray at speed, heavier under nitro.
     if (!jump.airborne && speed > 9) {
       sprayAcc += dt * (speed * 1.6 + nitro * 90) * QUALITY_PRESETS[mode].splash;
       const n = Math.floor(sprayAcc); sprayAcc -= n;
@@ -601,31 +590,27 @@ export function installUltra(ctx) {
     splash.update(dt);
     splash.updateRings(dt);
     architecture.coneMat.opacity = 0.045 + Math.sin(elapsed * 1.7) * 0.015 + nitro * 0.03;
-    // Bloom rides nitro and gate proximity; Afterimage is a light nitro trail.
     let gateGlow = 0;
-    if (gates) {
-      let nearest = 1e9;
-      gates.traverse((obj) => {
-        if (obj.isMesh) nearest = Math.min(nearest,
-          Math.abs((obj.getWorldPosition(new THREE.Vector3()).z) - playerRig.position.z));
-      });
-      gateGlow = clamp(1 - nearest / 90, 0, 1);
+    for (const gz of gateZs) gateGlow = Math.max(gateGlow, clamp(1 - Math.abs(gz - playerRig.position.z) / 90, 0, 1));
+    // Gate crossing: spatial chime + Bloom pulse.
+    for (const gz of gateZs) {
+      if ((prevZ > gz && playerRig.position.z <= gz) || (prevZ < gz && playerRig.position.z >= gz)) {
+        if (Math.abs(playerRig.position.x) < 13) {
+          gatePulse = 1;
+          audio.chime(tmpV.set(playerRig.position.x, 6, gz));
+        }
+      }
     }
-    bloom.strength = lerp(bloom.strength, 0.42 + nitro * 0.85 + gateGlow * 0.4, 1 - Math.exp(-dt * 7));
+    prevZ = playerRig.position.z;
+    gatePulse = Math.max(0, gatePulse - dt * 1.8);
+    bloom.strength = lerp(bloom.strength,
+      0.42 + nitro * 0.85 + gateGlow * 0.4 + gatePulse * 0.7, 1 - Math.exp(-dt * 7));
     afterimage.enabled = QUALITY_PRESETS[mode].composer && nitro > 0.12;
     if (afterimage.uniforms && afterimage.uniforms.damp)
       afterimage.uniforms.damp.value = 0.76 + nitro * 0.14;
-    // Spatial gate chime when the passed-gate count changes.
-    const passed = state.gatesPassed;
-    if (typeof passed === 'number') {
-      if (lastGateCount !== null && passed > lastGateCount)
-        audio.chime(new THREE.Vector3(playerRig.position.x, 6, playerRig.position.z - 6));
-      lastGateCount = passed;
-    }
     audio.update(state, camera, jump.airborne);
     shake = Math.max(0, shake - dt * 2.6);
     fovDip = Math.max(0, fovDip - dt * 3.2);
-    // Performance guard: suggest the Balanced emergency button, never force it.
     if (dt > 0) fpsEma = lerp(fpsEma, 1 / dt, 0.04);
     if (mode === 'ultra' && elapsed > 7 && fpsEma < 28) {
       slowTime += dt;
@@ -657,8 +642,19 @@ export function installUltra(ctx) {
     camera.fov = baseFov - fovDip * fovDip * 6 + nitro * 2.5;
     camera.updateProjectionMatrix();
     try {
-      if (QUALITY_PRESETS[mode].composer && !document.hidden) composer.render();
-      else originalRender(scene, camera);
+      if (QUALITY_PRESETS[mode].composer && !composerBroken && !document.hidden) {
+        try { composer.render(); }
+        catch (err) {
+          composerBroken = true;
+          console.error('[AquaX] composer failed, falling back to direct render', err);
+          showToast('Post-processing unavailable here — direct render fallback.', 6000);
+          renderer.setRenderTarget(null);
+          originalRender(scene, camera);
+        }
+      } else {
+        renderer.setRenderTarget(null);
+        originalRender(scene, camera);
+      }
     } finally {
       playerRig.position.y = baseRigY;
       camera.position.copy(baseCamPos);
@@ -668,7 +664,6 @@ export function installUltra(ctx) {
   };
 
   addEventListener('resize', () => {
-    // main.js owns the camera aspect; keep composer/pixel ratio in sync.
     const pixelRatio = Math.min(window.devicePixelRatio || 1, QUALITY_PRESETS[mode].pixelRatioCap);
     renderer.setPixelRatio(pixelRatio);
     composer.setPixelRatio(pixelRatio);
@@ -689,7 +684,8 @@ export function installUltra(ctx) {
       fps: Math.round(fpsEma),
       pixelRatio: renderer.getPixelRatio(),
       shadowMap: sun && sun.shadow ? sun.shadow.mapSize.x : null,
-      composer: QUALITY_PRESETS[mode].composer,
+      composer: QUALITY_PRESETS[mode].composer && !composerBroken,
+      composerBroken,
       drawCalls: renderer.info.render.calls,
       triangles: renderer.info.render.triangles,
       airborne: jump.airborne,
@@ -715,11 +711,6 @@ export function installUltra(ctx) {
     }
     clearInterval(timer);
     try {
-      if (typeof aq.getState === 'function') {
-        const syncState = () => { try { aq.state = aq.getState(); } catch (e) { /* keep last */ } };
-        syncState();
-        setInterval(syncState, 100);
-      }
       let sun = aq.sun || null;
       if (!sun) aq.scene.traverse((o) => { if (!sun && o.isDirectionalLight) sun = o; });
       let gates = aq.scene.getObjectByName('ultra-gates');
@@ -757,22 +748,4 @@ export function installUltra(ctx) {
       document.body.appendChild(el);
     }
   }, 100);
-}
-
-// The PMREM render-target texture is for reflections (scene.environment);
-// as scene.background it renders as a flat colour, so keep the game's sky.
-// Also keep the ULTRA buttons clear of the existing touch controls.
-{
-  let ticks = 0;
-  const fix = setInterval(() => {
-    ticks++;
-    const aq = window.__aquax;
-    if (aq && aq.scene && aq.scene.background && aq.scene.background.isRenderTargetTexture)
-      aq.scene.background = new THREE.Color(0x8fd3e8);
-    const jumpBtn = document.getElementById('jumpBtn');
-    if (jumpBtn) jumpBtn.style.bottom = '218px';
-    const muteBtn = document.getElementById('muteBtn');
-    if (muteBtn) { muteBtn.style.top = '112px'; muteBtn.style.right = 'auto'; muteBtn.style.left = '14px'; }
-    if (ticks > 120) clearInterval(fix);
-  }, 250);
 }
