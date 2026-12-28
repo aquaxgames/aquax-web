@@ -634,3 +634,40 @@ applyQuality(
     || (() => { try { return localStorage.getItem('aquax-quality'); } catch (e) { return null; } })()
     || 'auto',
 );
+
+// --- ULTRA preset (default) -------------------------------------------------
+// Glowing checkpoint gates for Bloom; ultra.js owns the rest of the preset.
+import { installUltra } from './ultra.js';
+const ultraGates = new THREE.Group();
+ultraGates.name = 'ultra-gates';
+{
+  const gateMat = new THREE.MeshStandardMaterial({
+    color: 0x062a33, emissive: 0x00e5ff, emissiveIntensity: 2.6,
+    roughness: 0.25, metalness: 0.4,
+  });
+  const gateMatAlt = new THREE.MeshStandardMaterial({
+    color: 0x331a06, emissive: 0xffa726, emissiveIntensity: 2.4,
+    roughness: 0.25, metalness: 0.4,
+  });
+  for (let i = 0; i < 9; i++) {
+    const gate = new THREE.Mesh(
+      new THREE.TorusGeometry(11, 0.42, 10, 48), i % 2 ? gateMatAlt : gateMat);
+    gate.position.set(0, 8, -150 - i * 165);
+    ultraGates.add(gate);
+    for (const side of [-1, 1]) {
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.5, 9, 8), gateMat);
+      post.position.set(side * 11, 4.5, -150 - i * 165);
+      ultraGates.add(post);
+    }
+  }
+}
+scene.add(ultraGates);
+installUltra({
+  renderer, scene, camera, sun, playerRig, jetGroup,
+  water: sea, gates: ultraGates, asset, reportMissingAsset,
+});
+// Re-assert the preset after main's own resize handler has run.
+addEventListener('resize', () => {
+  const ultra = window.__aquax && window.__aquax.ultra;
+  if (ultra) ultra.applyQuality(ultra.mode, false);
+});
