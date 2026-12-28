@@ -672,3 +672,4 @@ addEventListener('resize', () => {
   if (ultra) ultra.applyQuality(ultra.mode, false);
 });
 import './raceWorld.js';
+import './targetFixes.js';
