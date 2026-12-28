@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 
+
 // Vite is configured with base '/aquax-web/' (see vite.config.js), so
 // import.meta.env.BASE_URL is '/aquax-web/' in the deployed build. Every
 // public/ asset must go through asset() so it resolves under that base
@@ -673,3 +674,4 @@ addEventListener('resize', () => {
 });
 import './raceWorld.js';
 import './targetFixes.js';
+import './foundation.js';
