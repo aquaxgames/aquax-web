@@ -194,8 +194,8 @@ function makeFallbackPlayer() {
 // Rig forward is +Z (nose), rear is -Z. The Maverick and the player are
 // children of the same rig, so bob, heading, speed and lean move them
 // together; neither model is positioned in world space on its own.
-const RIDER_BOTTOM_Y = 0.12; // rider bottom (feet) above the rig origin
-const RIDER_BACK_OFFSET = -0.55; // rider centre behind the origin, to the tail
+const CONFIG = Object.freeze({ RIDER_BOTTOM_Y: -0.35, RIDER_Z: -0.15, DOCK_VISIBLE_DEFAULT: true }); const RIDER_BOTTOM_Y = CONFIG.RIDER_BOTTOM_Y; // rider bottom (feet) below the rig origin
+const RIDER_BACK_OFFSET = CONFIG.RIDER_Z; // rider centre behind the origin, to the tail
 const RIDER_BASE_LEAN_X = 0.12; // resting forward lean of the rider
 const MAX_SPEED = 9; const NITRO_MAX_SPEED = 14.5; // m/s at full throttle
 
@@ -272,7 +272,7 @@ dockGroup.position.set(-11, 0, -9);
 dockGroup.rotation.y = 0.45;
 scene.add(dockGroup);
 let raceMode = false;
-let dockVisible = true;
+let dockVisible = CONFIG.DOCK_VISIBLE_DEFAULT;
 
 function makeFallbackDock() {
   const group = new THREE.Group();
@@ -343,7 +343,7 @@ loadGlbWithFallback(
     // Bottom stays at y=0 inside riderGroup, so RIDER_BOTTOM_Y and
     // RIDER_BACK_OFFSET alone place the rider on the Maverick.
     // Keep normalize()'s centred, bottom-at-y=0 position.
-    riderGroup.add(player);
+    riderGroup.add(player); seatRider(player);
     if (gltf.animations.length > 0) {
       mixer = new THREE.AnimationMixer(gltf.scene);
       const idle = gltf.animations.find((clip) => /idle/i.test(clip.name)) ?? gltf.animations[0]; mixer.clipAction(idle).play();
@@ -394,7 +394,7 @@ addEventListener('keydown', (event) => {
   keys.add(key);
   if (event.repeat) return;
   if (key === 'd' && !raceMode) {
-    dockVisible = !dockVisible;
+    toggleDock();
     applyDockVisibility();
   } else if (key === 'r') {
     raceMode = !raceMode;
@@ -421,7 +421,57 @@ window.__aquax = {
     raceMode,
     dockVisible: dockGroup.visible,
   }),
+
 };
+// --- Player rig groups, seating, and dock toggle -------------------------
+// Axis contract: playerRig local +Y is up and +Z is forward (the nose),
+// matching the heading movement above; the rear, muzzle, and exhaust points
+// are at -Z (MUZZLE_EXHAUST_POINTS, unchanged). The jet and rider models are
+// rotated to face +Z inside their own groups, so the rig itself is never
+// flipped and movement is unchanged. playerRig/jetGroup alias the existing
+// rig/maverick groups (same objects), so heading, bob, camera, and lean
+// code is untouched.
+const playerRig = rig;
+playerRig.name = 'playerRig';
+const jetGroup = maverickGroup;
+jetGroup.name = 'jet';
+riderGroup.name = 'rider';
+
+function toggleDock() {
+  dockVisible = !dockVisible;
+  applyDockVisibility();
+  return dockVisible;
+}
+
+// Seat the rider by its measured bounds: shift the rider's contents inside
+// riderGroup until their Box3 bottom sits on the group origin, then place
+// the group at CONFIG.RIDER_BOTTOM_Y / CONFIG.RIDER_Z. Shifting the contents
+// (not the group) matters because animate() rewrites the group's Y/Z every
+// frame for bob and lean-back. playerRig only yaws about Y, so world Y
+// offsets map straight onto riderGroup local Y; no axis flip is needed.
+function seatRider(object) {
+  const target = object || riderGroup;
+  if (target === riderGroup && riderGroup.children.length === 0) return false;
+  playerRig.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(target);
+  if (box.isEmpty()) return false;
+  const groupWorldY = riderGroup.getWorldPosition(new THREE.Vector3()).y;
+  const dy = -(box.min.y - groupWorldY);
+  if (target === riderGroup) {
+    for (const child of riderGroup.children) child.position.y += dy;
+  } else {
+    target.position.y += dy;
+  }
+  riderGroup.position.set(0, CONFIG.RIDER_BOTTOM_Y, CONFIG.RIDER_Z);
+  playerRig.updateMatrixWorld(true);
+  return true;
+}
+
+seatRider();
+Object.assign(window.__aquax, {
+  CONFIG, playerRig, jetGroup, riderGroup, seatRider, toggleDock,
+});
+
 
 function resize() {
   camera.aspect = innerWidth / innerHeight;
