@@ -782,3 +782,24 @@ export function installUltra(ctx) {
   }, 250);
   setTimeout(() => clearInterval(tune), 30000);
 }
+
+// Deeper water (less sky-white grazing reflection) and jump button at
+// top-right, clear of the PLAY card, boat and touch controls.
+{
+  const tune2 = setInterval(() => {
+    const aq = window.__aquax;
+    const jumpBtn = document.getElementById('jumpBtn');
+    if (jumpBtn) {
+      jumpBtn.style.bottom = 'auto';
+      jumpBtn.style.top = '112px';
+      jumpBtn.style.right = '14px';
+    }
+    if (aq && aq.sea && aq.sea.material && aq.sea.material.isMeshPhysicalMaterial) {
+      aq.sea.material.color.set(0x064e66);
+      aq.sea.material.roughness = 0.32;
+      aq.sea.material.envMapIntensity = 0.55;
+      aq.sea.material.clearcoat = 0.35;
+    }
+  }, 500);
+  setTimeout(() => clearInterval(tune2), 30000);
+}
