@@ -195,3 +195,4 @@ polish.textContent = '#touchUI button{width:62px !important;height:62px !importa
   + '#race-bar{max-width:96vw;flex-wrap:wrap;justify-content:center}';
 document.head.appendChild(polish);
 setInterval(() => { const A = window.__aquax; if (!A || !A.scene) return; A.scene.traverse(o => { if (o.isMesh && o.geometry && o.geometry.parameters && o.geometry.parameters.width > 60 && o.material && o.material.color) { o.material.color.set(0x147d9c); if ('roughness' in o.material) o.material.roughness = 0.35; } }); }, 4000);
+setInterval(() => { document.querySelectorAll('button').forEach(b => { if (/JUMP/.test(b.textContent)) { b.style.cssText += ';width:72px !important;height:62px !important;min-height:62px !important;max-height:62px !important;align-self:flex-end !important;flex:0 0 auto !important'; } }); }, 1500);
