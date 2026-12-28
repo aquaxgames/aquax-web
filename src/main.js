@@ -671,3 +671,4 @@ addEventListener('resize', () => {
   const ultra = window.__aquax && window.__aquax.ultra;
   if (ultra) ultra.applyQuality(ultra.mode, false);
 });
+import './raceWorld.js';
